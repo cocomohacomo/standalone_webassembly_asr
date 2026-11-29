@@ -308,9 +308,10 @@ async function playCaretChunk(){
  if(key===playbackFocusedSegmentKey&&!audioEl.paused)return;
  playbackFocusedSegmentKey=key;chunkPlaybackEnd=end;
  try{
+  if(requestId!==playbackRequestId)return;
+  if(!audioEl.paused)audioEl.pause();
   if(Math.abs(audioEl.currentTime-start)>0.03)audioEl.currentTime=start;
   await audioEl.play();
-  if(requestId!==playbackRequestId){audioEl.pause();return}
  }catch(error){if(requestId!==playbackRequestId)return;chunkPlaybackEnd=null;status("チャンクを再生できません: "+(error.message||"再生エラー"));console.error("Chunk playback failed",error)}
 }
 async function togglePlayback(){

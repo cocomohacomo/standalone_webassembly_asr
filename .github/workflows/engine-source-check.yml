@@ -29,6 +29,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  js-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate JavaScript syntax
+        run: |
+          set -euo pipefail
+          node --check app.js
+          node --check sw.js
+          node --check web/wasm/asr-worker.js
+          node --check web/audio/audio-source.js
+          node --check web/wasm/pcm-worklet.js
+
   checkout-engine:
     runs-on: ubuntu-latest
     steps:
