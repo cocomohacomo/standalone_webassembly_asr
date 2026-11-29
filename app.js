@@ -57,7 +57,7 @@ function normalizeTranscriptText(value){
 try{const storedTranscript=localStorage.getItem(TRANSCRIPT_KEY)||"";textArea.value=normalizeTranscriptText(storedTranscript);transcriptSegments=JSON.parse(localStorage.getItem("vnnTranscriptSegments")||"[]");if(textArea.value!==storedTranscript){transcriptSegments=[];localStorage.setItem("vnnTranscriptSegments","[]");localStorage.setItem(TRANSCRIPT_KEY,textArea.value)}}catch{transcriptSegments=[]}transcriptLogicalLength=textArea.value.length;fitTranscriptArea();
 async function restoreSavedAudio(){if(!settings.saveAudio)return;try{const blob=await loadAudioLocally();if(!blob)return;attachAudioBlob(blob);status("保存済み音声を準備しました")}catch(error){console.warn("Saved audio restore failed",error)}}
 
-let asrWorker=null,audioContext=null,mediaStream=null,sourceNode=null,workletNode=null,asrReady=false,asrStarting=null;
+let asrWorker=null,audioContext=null,mediaStream=null,sourceNode=null,workletNode=null,asrReady=false,asrStarting=null,pendingAsrFlush=null;
 const MODEL_READY_KEY="vnnAsrModelReady",MODEL_READY_VALUE="13b4596";
 function hasConfirmedModelSetup(){try{return localStorage.getItem(MODEL_READY_KEY)===MODEL_READY_VALUE}catch{return false}}
 function markModelSetupReady(){try{localStorage.setItem(MODEL_READY_KEY,MODEL_READY_VALUE)}catch(error){console.warn("Model-ready marker persistence failed",error)}}
@@ -122,6 +122,8 @@ function cleanUrl(){if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null}}
 function attachAudioBlob(blob){if(!blob)return;stopChunkPlayback();audioBlob=blob;cleanUrl();audioUrl=URL.createObjectURL(blob);audioEl.preload="none";audioEl.src=audioUrl;audioEl.load();audioEl.classList.add("hide");$("#downloadAudioBtn").disabled=false;updatePlaybackAvailability();}
 function workerMessage({data}){
  if(data.type==="log")return;
+ if(data.type==="flushed"){if(pendingAsrFlush?.worker===asrWorker)pendingAsrFlush.resolve();return}
+ if(data.type==="error"&&pendingAsrFlush?.worker===asrWorker)pendingAsrFlush.reject(new Error(data.message||"ASR flush failed"));
  if(data.type==="options-effective"){try{const parsed=JSON.parse(data.options);console.info("ASR effective options",parsed);status("ASR設定を読み込みました")}catch(error){console.error("ASR option diagnostic parse failed",data.options,error);status("ASR設定の診断に失敗しました")}return;}
  if(data.type==="model-file-ready"){status("モデル準備 "+data.completed+"/"+data.total+"："+data.path.split("/").pop(),true);return}
  if(data.type==="model-cache-hit"){status("端末内モデルを復元中… "+data.path.split("/").pop(),true);return}
@@ -156,7 +158,7 @@ async function ensureAsr(){
   if(!window.Worker||!window.AudioWorkletNode||!window.AudioContext)throw new Error("このブラウザはAudioWorklet/Workerに対応していません");
   asrWorker=new Worker("./web/wasm/asr-worker.js");
   asrWorker.onmessage=workerMessage;
-  asrWorker.onerror=e=>{const detail=e.message||"unknown worker error";status("Workerエラー: "+detail);console.error("ASR_WORKER_ERROR",detail,e.filename||"",e.lineno||0)};
+  asrWorker.onerror=e=>{const detail=e.message||"unknown worker error";if(pendingAsrFlush?.worker===asrWorker)pendingAsrFlush.reject(new Error(detail));status("Workerエラー: "+detail);console.error("ASR_WORKER_ERROR",detail,e.filename||"",e.lineno||0)};
   const ready=new Promise((resolve,reject)=>{
    const timeout=setTimeout(()=>reject(new Error("WASM/モデル初期化がタイムアウトしました")),15*60*1000);
    const cleanup=()=>{clearTimeout(timeout);asrWorker?.removeEventListener("message",listener);asrWorker?.removeEventListener("error",workerError)};
@@ -195,10 +197,26 @@ async function startLivePcm(stream){
  const silent=audioContext.createGain();silent.gain.value=0;
  workletNode.connect(silent);silent.connect(audioContext.destination);
 }
+function waitForAsrFlush(){
+ if(!asrReady||!asrWorker)return Promise.resolve();
+ const worker=asrWorker;
+ return new Promise((resolve,reject)=>{
+  let timeout=0;
+  const finish=error=>{
+   if(pendingAsrFlush!==pending)return;
+   clearTimeout(timeout);pendingAsrFlush=null;
+   if(error)reject(error);else resolve();
+  };
+  const pending={worker,resolve:()=>finish(),reject:error=>finish(error)};
+  pendingAsrFlush=pending;
+  timeout=setTimeout(()=>finish(new Error("ASR最終認識の応答がタイムアウトしました")),15000);
+  try{worker.postMessage({type:"flush"})}catch(error){finish(error)}
+ });
+}
 async function stopLivePcm(){
  try{workletNode?.port.close();workletNode?.disconnect();sourceNode?.disconnect();if(audioContext&&audioContext.state!=="closed")await audioContext.close()}catch(e){console.warn(e)}
  workletNode=null;sourceNode=null;audioContext=null;
- if(asrReady)asrWorker.postMessage({type:"flush"});
+ if(asrReady)await waitForAsrFlush();
 }
 $("#audioInputModeSetting").addEventListener("change",event=>{if(recorder?.state==="recording"){event.target.value=audioInputMode;status("録音中は入力方式を変更できません");return}audioInputMode=event.target.value;settings.audioInputMode=audioInputMode;persistSettings();status(audioInputMode==="system"?"入力方式: ブラウザタブ音声":"入力方式: マイク")});
 
@@ -266,7 +284,7 @@ stopBtn.addEventListener("click",async()=>{
  if(recorder?.state==="recording"){
   stopBtn.disabled=true;
   recordingFinalizing=true;recordBtn.textContent="…";recordBtn.disabled=true;
-  await stopLivePcm();
+  try{await stopLivePcm()}catch(error){console.error("ASR finalization failed",error);status("最終認識の確定に失敗しました。次回録音時に再初期化します");asrWorker?.terminate();asrWorker=null;asrReady=false}
   const sessionRecorder=recorder;
   if(sessionRecorder?.state==="recording")sessionRecorder.stop();
   clearInterval(timerId);

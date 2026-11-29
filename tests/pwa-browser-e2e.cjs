@@ -115,6 +115,8 @@ async function startAndRecognize(page, label) {
     await page.reload({ waitUntil: "networkidle" });
     await startAndRecognize(page, "ONLINE");
     await verifyCaretChunkPlayback(page);
+    await startAndRecognize(page, "ONLINE_SECOND_SESSION");
+    await verifyCaretChunkPlayback(page);
 
     // Isolate the offline run from the online transcript. The application persists
     // recognized text across reloads, so comparing against a partially streamed
