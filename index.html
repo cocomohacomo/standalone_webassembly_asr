@@ -59,7 +59,7 @@ button:disabled{opacity:.4}
 <div class="controls"><button class="btn" id="stopBtn" disabled>停止</button></div>
 <p class="hint" id="audioHint">録音音声はこの端末内で処理します。</p>
 <div id="transcriptionNotice" class="notice">日本語音声認識モデルを初期化します。</div><div id="speechNotice" class="notice hide"></div>
-<div class="transcript"><button id="playToggle" type="button" aria-label="再生・一時停止">▶</button><textarea id="text" placeholder="文字起こし結果…" aria-label="文字起こしテキスト"></textarea></div>
+<div class="transcript"><button id="playToggle" type="button" aria-label="再生・一時停止" hidden>▶</button><textarea id="text" placeholder="文字起こし結果…" aria-label="文字起こしテキスト"></textarea></div>
 <div class="legacy-actions"><button class="btn" id="exportBtn">TXT保存</button><button class="btn" id="saveBtn">履歴保存</button></div>
 <div class="card" id="history-card"><div id="history"></div></div>
 <input id="audioFileInput" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.webm,.mp4" hidden><audio id="audio" controls preload="metadata" class="hide" style="width:100%"></audio><button id="downloadAudioBtn" disabled>録音を保存</button><button id="clearBtn">クリア</button><button class="btn install" id="installBtn" hidden>アプリをインストール</button><span id="connection">準備中</span>
