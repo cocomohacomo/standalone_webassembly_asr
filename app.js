@@ -119,7 +119,6 @@ function enqueueTranscriptText(value){
 }
 function setTimer(){timerEl.textContent=fmt(Date.now()-startedAt)}
 function cleanUrl(){if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null}}
-let chunkPlaybackEnd=null;
 function attachAudioBlob(blob){if(!blob)return;audioEl.pause();playbackRequestId++;chunkPlaybackEnd=null;audioBlob=blob;cleanUrl();audioUrl=URL.createObjectURL(blob);audioEl.preload="none";audioEl.src=audioUrl;audioEl.load();audioEl.classList.add("hide");$("#playToggle").hidden=false;$(".transcript").classList.add("has-playback");$("#downloadAudioBtn").disabled=false;playbackFocusedSegmentKey="";updatePlaybackCursor();}
 function workerMessage({data}){
  if(data.type==="log")return;
@@ -312,6 +311,7 @@ async function playCaretChunk(){
   if(!audioEl.paused)audioEl.pause();
   if(Math.abs(audioEl.currentTime-start)>0.03)audioEl.currentTime=start;
   await audioEl.play();
+  if(requestId!==playbackRequestId)return;
  }catch(error){if(requestId!==playbackRequestId)return;chunkPlaybackEnd=null;status("チャンクを再生できません: "+(error.message||"再生エラー"));console.error("Chunk playback failed",error)}
 }
 async function togglePlayback(){
