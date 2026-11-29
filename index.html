@@ -46,6 +46,11 @@ button:disabled{opacity:.4}
 #clearBtn{bottom:calc(116px + env(safe-area-inset-bottom))}
 #playRail{cursor:default;touch-action:auto;user-select:none;-webkit-user-select:none;pointer-events:none}
 @media(min-width:700px){main{padding-left:24px;padding-right:24px}}
+.transcript{position:relative;display:block;min-width:0;width:100%}
+#playbackRail{display:none!important}
+#playToggle{position:absolute;top:8px;right:8px;z-index:4;display:grid;place-items:center;width:20px;height:20px;padding:0;border:2px solid #fff;border-radius:50%;background:#171717;color:#fff;font-size:9px;font-weight:700;line-height:1;box-shadow:0 0 0 1px #17171755,0 1px 3px #0002;cursor:pointer;touch-action:manipulation}
+#playToggle:active{transform:scale(1.08)}
+#text{padding-right:34px}
 </style></head>
 <body><main>
 <header><div class="header-brand"><span class="header-title">文字起こしアプリ v<span id="appVersion">…</span></span><span id="statusText" class="header-status" aria-live="polite"><span class="status-track">録音待機中</span></span></div><div class="header-actions"><button id="shareBtn" type="button" aria-label="共有" title="共有"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4M8.7 13.3l6.6 4.4"/></svg></button><button id="settingsBtn" type="button" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.7 2.8h4.6l.5 2.1a7.5 7.5 0 0 1 1.7 1l2-.7 2.3 4-1.6 1.4a7.7 7.7 0 0 1 0 2l1.6 1.4-2.3 4-2-.7a7.5 7.5 0 0 1-1.7 1l-.5 2.1H9.7l-.5-2.1a7.5 7.5 0 0 1-1.7-1l-2 .7-2.3-4 1.6-1.4a7.7 7.7 0 0 1 0-2L3.2 9.2l2.3-4 2 .7a7.5 7.5 0 0 1 1.7-1l.5-2.1Z"/><circle cx="12" cy="12" r="3.1"/></svg></button></div></header>
@@ -53,7 +58,7 @@ button:disabled{opacity:.4}
 <div class="controls"><button class="btn" id="stopBtn" disabled>停止</button></div>
 <p class="hint" id="audioHint">録音音声はこの端末内で処理します。</p>
 <div id="transcriptionNotice" class="notice">日本語音声認識モデルを初期化します。</div><div id="speechNotice" class="notice hide"></div>
-<div class="transcript"><div id="playbackRail"><div id="playRail" role="group" aria-label="再生状態"><div id="playProgress"></div><button id="playToggle" type="button" aria-label="再生・一時停止">▶</button></div></div><textarea id="text" placeholder="文字起こし結果…" aria-label="文字起こしテキスト"></textarea></div>
+<div class="transcript"><button id="playToggle" type="button" aria-label="再生・一時停止">▶</button><textarea id="text" placeholder="文字起こし結果…" aria-label="文字起こしテキスト"></textarea></div>
 <div class="legacy-actions"><button class="btn" id="exportBtn">TXT保存</button><button class="btn" id="saveBtn">履歴保存</button></div>
 <div class="card" id="history-card"><div id="history"></div></div>
 <input id="audioFileInput" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.webm,.mp4" hidden><audio id="audio" controls preload="metadata" class="hide" style="width:100%"></audio><button id="downloadAudioBtn" disabled>録音を保存</button><button id="clearBtn">クリア</button><button class="btn install" id="installBtn" hidden>アプリをインストール</button><span id="connection">準備中</span>
