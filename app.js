@@ -325,9 +325,12 @@ function stopChunkPlayback(){
  updatePlaybackCursor();
 }
 function updatePlaybackAvailability(){
- const available=!!audioBlob&&transcriptSegments.some(isPlayableSegment);
- playToggle.hidden=!available;
- $(".transcript").classList.toggle("has-playback",available);
+ // The transport control belongs to the audio asset, not to transcript metadata.
+ // Segment metadata only enables caret-based playback; it must not hide the control.
+ const hasAudio=!!audioBlob;
+ const hasSegments=transcriptSegments.some(isPlayableSegment);
+ playToggle.hidden=!hasAudio;
+ $(".transcript").classList.toggle("has-playback",hasAudio&&hasSegments);
 }
 function resetTranscriptPlaybackSegments(){
  stopChunkPlayback();transcriptSegments=[];
@@ -383,10 +386,25 @@ async function playCaretChunk(){
   status("チャンクを再生できません: "+hint);console.error("Chunk playback failed",error);updatePlaybackCursor();
  }
 }
-function togglePlayback(){
+async function togglePlayback(){
  if(!audioBlob){status("再生できる録音音声がありません");return}
  if(!audioEl.paused){stopChunkPlayback();return}
- playbackFocusedSegmentKey="";void playCaretChunk();
+ const hasSegments=transcriptSegments.some(isPlayableSegment);
+ if(hasSegments){playbackFocusedSegmentKey="";void playCaretChunk();return}
+ // Audio can be restored independently from transcript timing metadata.
+ // Keep playback usable instead of exposing a dead/hidden transport button.
+ const requestId=++playbackRequestId;
+ chunkPlaybackEnd=null;playbackFocusedSegmentKey="";
+ try{
+  if(audioEl.ended||audioEl.currentTime>=audioEl.duration)audioEl.currentTime=0;
+  await audioEl.play();
+  if(requestId!==playbackRequestId)return;
+  updatePlaybackCursor();
+ }catch(error){
+  if(requestId!==playbackRequestId)return;
+  const hint=error.name==="NotAllowedError"?"再生ボタンをもう一度タップして音声再生を許可してください":(error.message||"再生エラー");
+  status("音声を再生できません: "+hint);console.error("Audio playback failed",error);updatePlaybackCursor();
+ }
 }
 playToggle.addEventListener("click",event=>{event.preventDefault();togglePlayback()});
 audioEl.addEventListener("timeupdate",()=>{finishChunkPlaybackIfNeeded();updatePlaybackCursor()});
