@@ -16,6 +16,36 @@ async function waitForTranscript(page, label, previousText) {
   console.log(label + "_TRANSCRIPT=" + transcript.slice(previousText.length).replace(/\s+/g, " "));
 }
 
+
+async function verifyCaretChunkPlayback(page) {
+  const segment = await page.evaluate(() => {
+    const area = document.querySelector("#text");
+    area.blur();
+    const valid = (JSON.parse(localStorage.getItem("vnnTranscriptSegments") || "[]"))
+      .find(item => Number.isFinite(Number(item.t0)) && Number.isFinite(Number(item.t1)) &&
+        Number(item.t1) > Number(item.t0) && Number(item.end) > Number(item.start));
+    if (!valid) return null;
+    area.setSelectionRange(Number(valid.start), Number(valid.start) + 1);
+    return { t0: Number(valid.t0), visible: !document.querySelector("#playToggle").hidden };
+  });
+  if (!segment || !segment.visible) throw new Error("PLAYBACK_E2E: no valid caret playback segment");
+  await page.locator("#playToggle").click();
+  await page.waitForFunction(start => {
+    const audio = document.querySelector("#audio");
+    return audio && audio.currentTime >= Math.max(0, start - 0.08) && !audio.paused;
+  }, segment.t0, { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelector("#audio")?.paused, undefined, { timeout: 15000 });
+  const stopped = await page.evaluate(() => ({
+    currentTime: document.querySelector("#audio").currentTime,
+    duration: document.querySelector("#audio").duration
+  }));
+  if (stopped.currentTime < segment.t0 - 0.12 ||
+      (Number.isFinite(stopped.duration) && stopped.currentTime > stopped.duration + 0.15)) {
+    throw new Error("PLAYBACK_E2E: unexpected stop position " + JSON.stringify({ segment, stopped }));
+  }
+  console.log("PLAYBACK_E2E_SUCCESS caret_seek_and_chunk_stop " + JSON.stringify({ segment, stopped }));
+}
+
 async function startAndRecognize(page, label) {
   const previousText = await page.locator("#text").inputValue();
   await page.locator("#recordBtn").click();
@@ -84,6 +114,7 @@ async function startAndRecognize(page, label) {
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload({ waitUntil: "networkidle" });
     await startAndRecognize(page, "ONLINE");
+    await verifyCaretChunkPlayback(page);
 
     // Isolate the offline run from the online transcript. The application persists
     // recognized text across reloads, so comparing against a partially streamed
