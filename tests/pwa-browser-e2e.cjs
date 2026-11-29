@@ -2,18 +2,70 @@ const { chromium } = require("playwright");
 const path = require("node:path");
 
 const root = process.env.PWA_TEST_URL || "http://127.0.0.1:4173/";
-const wav = path.resolve(__dirname, "../.cache/ja-model/sherpa-onnx-zipformer-ja-reazonspeech-2024-08-01/test_wavs/1.wav");
+const wav = process.env.PWA_TEST_WAV || path.resolve(__dirname, "../.cache/ja-model/sherpa-onnx-zipformer-ja-reazonspeech-2024-08-01/test_wavs/1.wav");
 
 async function waitForTranscript(page, label, previousText) {
-  await page.waitForFunction(previous => {
-    const current = document.querySelector("#text")?.value || "";
-    return current.trim().length > 0 && current.length > previous.length;
-  }, previousText, { timeout: 240000 });
-  const transcript = await page.locator("#text").inputValue();
-  if (!/[ぁ-んァ-ヶ一-龯]/u.test(transcript.slice(previousText.length))) {
-    throw new Error(label + ": no new Japanese text in transcript: " + transcript);
+  // A previous session's queued characters can still increase textarea length.
+  // Wait for a newly finalized segment instead of treating any text growth as new ASR.
+  await page.waitForFunction(previousLength => {
+    const segments = JSON.parse(localStorage.getItem("vnnTranscriptSegments") || "[]");
+    const text = document.querySelector("#text")?.value || "";
+    return segments.some(segment =>
+      Number.isFinite(Number(segment.start)) &&
+      Number.isFinite(Number(segment.end)) &&
+      Number(segment.start) >= previousLength &&
+      Number(segment.end) > Number(segment.start) &&
+      text.length >= Number(segment.end)
+    );
+  }, previousText.length, { timeout: 240000 });
+  const result = await page.evaluate(previousLength => {
+    const text = document.querySelector("#text")?.value || "";
+    const segments = JSON.parse(localStorage.getItem("vnnTranscriptSegments") || "[]");
+    const segment = segments.find(item =>
+      Number(item.start) >= previousLength && Number(item.end) > Number(item.start) &&
+      text.length >= Number(item.end)
+    );
+    return segment ? { text: text.slice(Number(segment.start), Number(segment.end)), segment } : null;
+  }, previousText.length);
+  if (!result || !/[ぁ-んァ-ヶ一-龯]/u.test(result.text)) {
+    throw new Error(label + ": no new Japanese ASR segment; result=" + JSON.stringify(result));
   }
-  console.log(label + "_TRANSCRIPT=" + transcript.slice(previousText.length).replace(/\s+/g, " "));
+  console.log(label + "_TRANSCRIPT=" + result.text.replace(/\s+/g, " "));
+}
+
+
+async function verifyCaretChunkPlayback(page) {
+  const segment = await page.evaluate(() => {
+    const area = document.querySelector("#text");
+    area.blur();
+    const valid = transcriptSegments.find(item =>
+      Number.isFinite(Number(item.t0)) && Number.isFinite(Number(item.t1)) &&
+      Number(item.t1) > Number(item.t0) && Number(item.end) > Number(item.start)
+    );
+    if (!valid) return null;
+    // The fixture's ASR utterance begins at t=0. Shift the in-memory test
+    // segment to exercise a real non-zero seek, not merely play from file start.
+    valid.t0 = 1.25;
+    valid.t1 = 2.25;
+    area.setSelectionRange(Number(valid.start), Number(valid.start) + 1);
+    return { t0: Number(valid.t0), t1: Number(valid.t1), visible: !document.querySelector("#playToggle").hidden };
+  });
+  if (!segment || !segment.visible || segment.t0 <= 0) throw new Error("PLAYBACK_E2E: no valid non-zero caret playback segment");
+  await page.locator("#playToggle").click();
+  await page.waitForFunction(start => {
+    const audio = document.querySelector("#audio");
+    return audio && audio.currentTime >= Math.max(0, start - 0.08) && !audio.paused;
+  }, segment.t0, { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelector("#audio")?.paused, undefined, { timeout: 15000 });
+  const stopped = await page.evaluate(() => ({
+    currentTime: document.querySelector("#audio").currentTime,
+    duration: document.querySelector("#audio").duration
+  }));
+  if (stopped.currentTime < segment.t0 - 0.12 || stopped.currentTime > segment.t1 + 0.15 ||
+      (Number.isFinite(stopped.duration) && stopped.duration < segment.t1 - 0.15)) {
+    throw new Error("PLAYBACK_E2E: unexpected stop position " + JSON.stringify({ segment, stopped }));
+  }
+  console.log("PLAYBACK_E2E_SUCCESS caret_seek_and_chunk_stop " + JSON.stringify({ segment, stopped }));
 }
 
 async function startAndRecognize(page, label) {
@@ -52,8 +104,13 @@ async function startAndRecognize(page, label) {
   // The stop control is visually hidden in the compact test viewport; trigger its real DOM handler.
   await page.locator("#stopBtn").evaluate(button => button.click());
   await waitForTranscript(page, label, previousText);
-  // Allow the app transcript queue and debounced local persistence to finish.
-  await page.waitForTimeout(1800);
+  await page.waitForFunction(() => !document.querySelector("#recordBtn")?.disabled, undefined, { timeout: 30000 });
+  // Wait until every recognized segment has been fully typed into the textarea.
+  await page.waitForFunction(() => {
+    const textLength = document.querySelector("#text")?.value?.length || 0;
+    const segments = JSON.parse(localStorage.getItem("vnnTranscriptSegments") || "[]");
+    return segments.length > 0 && segments.every(segment => Number(segment.end) <= textLength);
+  }, undefined, { timeout: 30000 });
 }
 (async () => {
   const browser = await chromium.launch({
@@ -84,6 +141,9 @@ async function startAndRecognize(page, label) {
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload({ waitUntil: "networkidle" });
     await startAndRecognize(page, "ONLINE");
+    await verifyCaretChunkPlayback(page);
+    await startAndRecognize(page, "ONLINE_SECOND_SESSION");
+    await verifyCaretChunkPlayback(page);
 
     // Isolate the offline run from the online transcript. The application persists
     // recognized text across reloads, so comparing against a partially streamed
