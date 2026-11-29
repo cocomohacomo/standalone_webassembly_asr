@@ -82,6 +82,7 @@ async function startAndRecognize(page, label) {
   // The stop control is visually hidden in the compact test viewport; trigger its real DOM handler.
   await page.locator("#stopBtn").evaluate(button => button.click());
   await waitForTranscript(page, label, previousText);
+  await page.waitForFunction(() => !document.querySelector("#recordBtn")?.disabled, undefined, { timeout: 30000 });
   // Allow the app transcript queue and debounced local persistence to finish.
   await page.waitForTimeout(1800);
 }
