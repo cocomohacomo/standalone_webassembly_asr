@@ -146,7 +146,7 @@ jobs:
           with wave.open(source_path, "rb") as source:
               params = source.getparams()
               frames = source.readframes(source.getnframes())
-          silence = b"\\0" * params.framerate * params.sampwidth * params.nchannels // 1
+          silence = b"\\0" * (params.framerate * params.sampwidth * params.nchannels)
           with wave.open(output_path, "wb") as output:
               output.setparams(params)
               for _ in range(10):
