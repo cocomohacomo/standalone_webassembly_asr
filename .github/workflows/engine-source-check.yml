@@ -149,6 +149,7 @@ jobs:
           silence = b"\0" * (params.framerate * params.sampwidth * params.nchannels)
           with wave.open(output_path, "wb") as output:
               output.setparams(params)
+              output.setnframes(0)
               for _ in range(10):
                   output.writeframes(frames)
                   output.writeframes(silence)
