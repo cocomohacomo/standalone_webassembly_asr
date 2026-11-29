@@ -21,7 +21,7 @@ header{position:fixed;top:0;left:0;right:0;z-index:15;height:calc(66px + env(saf
 #playRail::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:3px;transform:translateX(-50%);background:var(--buffered-gradient, #e8e8e8);border-radius:2px;pointer-events:none}
 #playProgress{position:absolute;left:calc(50% - 1.5px);top:0;width:3px;height:0;background:#171717;border-radius:2px;pointer-events:none}
 #playToggle{position:absolute;left:50%;top:0;transform:translate(-50%,-50%);z-index:2;display:grid;place-items:center;width:20px;height:20px;padding:0;border:2px solid #fff;border-radius:50%;background:#171717;color:#fff;font-size:9px;font-weight:700;line-height:1;box-shadow:0 0 0 1px #17171755,0 1px 3px #0002;touch-action:none;cursor:grab}
-#playToggle:active{cursor:grabbing;transform:translate(-50%,-50%) scale(1.08)}
+#playToggle{pointer-events:auto;cursor:pointer;touch-action:manipulation}#playToggle:active{transform:translate(-50%,-50%) scale(1.08)}
 #playRail:focus-visible #playToggle{box-shadow:0 0 0 4px #1112,0 0 0 1px #111}
 #text{display:block;box-sizing:border-box;min-width:0;width:100%;height:auto;min-height:3.6em;max-height:none;overflow:hidden;resize:none;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;line-height:1.8;padding:2px 0 32px;white-space:pre-wrap;overflow-wrap:anywhere}
 #text::placeholder{color:#aaa}
@@ -44,7 +44,7 @@ button:disabled{opacity:.4}
 .hide{display:none!important}
 #timer,#recordDot,.controls,.hint,.notice,.legacy-actions,#history-card,#downloadAudioBtn,#installBtn,#connection{display:none!important}
 #clearBtn{bottom:calc(116px + env(safe-area-inset-bottom))}
-#playRail{cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none}
+#playRail{cursor:default;touch-action:auto;user-select:none;-webkit-user-select:none;pointer-events:none}
 @media(min-width:700px){main{padding-left:24px;padding-right:24px}}
 </style></head>
 <body><main>
@@ -53,7 +53,7 @@ button:disabled{opacity:.4}
 <div class="controls"><button class="btn" id="stopBtn" disabled>停止</button></div>
 <p class="hint" id="audioHint">録音音声はこの端末内で処理します。</p>
 <div id="transcriptionNotice" class="notice">日本語音声認識モデルを初期化します。</div><div id="speechNotice" class="notice hide"></div>
-<div class="transcript"><div id="playbackRail"><div id="playRail" role="group" aria-label="再生位置" tabindex="0"><div id="playProgress"></div><button id="playToggle" type="button" aria-label="再生・一時停止">▶</button></div></div><textarea id="text" placeholder="文字起こし結果…" aria-label="文字起こしテキスト"></textarea></div>
+<div class="transcript"><div id="playbackRail"><div id="playRail" role="group" aria-label="再生状態"><div id="playProgress"></div><button id="playToggle" type="button" aria-label="再生・一時停止">▶</button></div></div><textarea id="text" placeholder="文字起こし結果…" aria-label="文字起こしテキスト"></textarea></div>
 <div class="legacy-actions"><button class="btn" id="exportBtn">TXT保存</button><button class="btn" id="saveBtn">履歴保存</button></div>
 <div class="card" id="history-card"><div id="history"></div></div>
 <input id="audioFileInput" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.webm,.mp4" hidden><audio id="audio" controls preload="metadata" class="hide" style="width:100%"></audio><button id="downloadAudioBtn" disabled>録音を保存</button><button id="clearBtn">クリア</button><button class="btn install" id="installBtn" hidden>アプリをインストール</button><span id="connection">準備中</span>
