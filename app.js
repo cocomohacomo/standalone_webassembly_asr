@@ -265,8 +265,6 @@ recordBtn.addEventListener("click",async()=>{
 stopBtn.addEventListener("click",async()=>{
  if(recorder?.state==="recording"){
   stopBtn.disabled=true;
-  await stopLivePcm();
-  recorder.stop();clearInterval(timerId);
   recordingFinalizing=true;recordBtn.textContent="…";recordBtn.disabled=true;
   await stopLivePcm();
   const sessionRecorder=recorder;
