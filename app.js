@@ -8,6 +8,8 @@ async function clearAudioLocally(){try{const db=await openLocalDb();await new Pr
 let transcriptPersistTimer=0;
 function flushTranscriptPersistence(){
  if(transcriptPersistTimer){clearTimeout(transcriptPersistTimer);transcriptPersistTimer=0}
+ if(transcriptTypingTimer){clearTimeout(transcriptTypingTimer);transcriptTypingTimer=0}
+ while(transcriptQueue.length){const job=transcriptQueue.shift();textArea.setRangeText(job.text,job.position,job.position,"preserve")}
  try{
   const normalized=normalizeTranscriptText(textArea.value);
   if(normalized!==textArea.value){textArea.value=normalized;fitTranscriptArea();transcriptLogicalLength=normalized.length}
@@ -25,7 +27,7 @@ const recordBtn=$("#recordBtn"),stopBtn=$("#stopBtn"),timerEl=$("#timer"),status
 const installBtn=$("#installBtn");
 const appVersion=$("#appVersion");
 fetch("./VERSION").then(r=>r.ok?r.text():Promise.reject()).then(v=>{appVersion.textContent=v.trim();document.title="文字起こしアプリ v"+v.trim()}).catch(()=>{appVersion.textContent="0.1.0";document.title="文字起こしアプリ v0.1.0"});
-const settingsDefaults={audioInputMode:"mic",saveAudio:true,timestamps:false,speakerDisplay:false,vadSensitivity:"0.25",minSilence:"0.5",maxPaths:"8",dictionary:[],speakers:[]};
+const settingsDefaults={audioInputMode:"mic",saveAudio:true,timestamps:false,speakerDisplay:false,insertPosition:"bottom",transcriptMode:"view",vadSensitivity:"0.25",minSilence:"0.5",maxPaths:"8",dictionary:[],speakers:[]};
 let settings={...settingsDefaults};
 try{settings={...settingsDefaults,...JSON.parse(localStorage.getItem("vnnSettings")||"{}")}}catch{}
 function persistSettings(){localStorage.setItem("vnnSettings",JSON.stringify(settings))}
@@ -33,7 +35,8 @@ function renderSettingsListsOnce(){
  const render=(id,items,key)=>{const root=$(id);root.innerHTML="";items.forEach((value,i)=>{const row=document.createElement("div");row.className="list-item";const span=document.createElement("span");span.textContent=value;const remove=document.createElement("button");remove.textContent="削除";remove.onclick=()=>{settings[key].splice(i,1);persistSettings();renderSettingsListsOnce()};row.append(span,remove);root.append(row)})};
  render("#dictionaryList",settings.dictionary,"dictionary");const speakerRoot=$("#speakerList");speakerRoot.innerHTML="";settings.speakers.forEach((name,i)=>{const row=document.createElement("div"),label=document.createElement("span"),remove=document.createElement("button");row.className="list-item";label.textContent="話者"+(i+1)+" (ID "+i+"): "+name;remove.textContent="削除";remove.onclick=()=>{settings.speakers.splice(i,1);persistSettings();renderSettingsListsOnce()};row.append(label,remove);speakerRoot.append(row)});
 }
-function openSettings(){$("#audioInputModeSetting").value=settings.audioInputMode||"mic";$("#saveAudioSetting").checked=!!settings.saveAudio;$("#timestampSetting").checked=!!settings.timestamps;$("#speakerDisplaySetting").checked=!!settings.speakerDisplay;$("#vadSensitivity").value=settings.vadSensitivity;$("#minSilence").value=settings.minSilence;$("#maxPaths").value=settings.maxPaths;renderSettingsListsOnce();renderSpeakerProfiles();$("#settingsPanel").classList.add("open")}
+let selectedTranscriptRange={start:0,end:0};
+function openSettings(){selectedTranscriptRange={start:textArea.selectionStart??0,end:textArea.selectionEnd??0};$("#audioInputModeSetting").value=settings.audioInputMode||"mic";$("#insertPositionSetting").value=settings.insertPosition||"bottom";$("#transcriptModeSetting").value=settings.transcriptMode||"view";$("#saveAudioSetting").checked=!!settings.saveAudio;$("#timestampSetting").checked=!!settings.timestamps;$("#speakerDisplaySetting").checked=!!settings.speakerDisplay;$("#vadSensitivity").value=settings.vadSensitivity;$("#minSilence").value=settings.minSilence;$("#maxPaths").value=settings.maxPaths;renderSettingsListsOnce();renderSpeakerProfiles();$("#settingsPanel").classList.add("open")}
 function closeSettings(){$("#settingsPanel").classList.remove("open")}
 
 let recorder=null,chunks=[],audioBlob=null,audioUrl=null,startedAt=0,timerId=null,deferredInstallPrompt=null,recordingFinalizing=false;
@@ -97,25 +100,26 @@ function fitTranscriptArea(){
 }
 function typeNextTranscriptCharacter(){
  transcriptTypingTimer=0;
- if(!transcriptQueue.length)return;
- const job=transcriptQueue[0];
- if(job.index<job.characters.length){
-  textArea.value+=job.characters[job.index++];
-  fitTranscriptArea();
-  textArea.scrollTop=textArea.scrollHeight;
-  transcriptTypingTimer=setTimeout(typeNextTranscriptCharacter,22);
- }else{
-  transcriptQueue.shift();
-  persistTranscript();
-  if(transcriptQueue.length)transcriptTypingTimer=setTimeout(typeNextTranscriptCharacter,22);
- }
+ const job=transcriptQueue.shift();
+ if(!job)return;
+ const pageScrollY=window.scrollY,areaScrollTop=textArea.scrollTop;
+ textArea.setRangeText(job.text,job.position,job.position,"preserve");
+ fitTranscriptArea();textArea.scrollTop=areaScrollTop;
+ if(window.scrollY!==pageScrollY)window.scrollTo(0,pageScrollY);
+ persistTranscript();
+ if(transcriptQueue.length)transcriptTypingTimer=setTimeout(typeNextTranscriptCharacter,0);
 }
-function enqueueTranscriptText(value){
- const content=normalizeTranscriptText(value);
- if(!content)return;
- transcriptLogicalLength+=content.length;
- transcriptQueue.push({characters:Array.from(content),index:0});
- if(!transcriptTypingTimer)transcriptTypingTimer=setTimeout(typeNextTranscriptCharacter,22);
+function enqueueTranscriptUtterance(stamp,speakerLabel,recognizedText,event){
+ const top=(settings.insertPosition||"bottom")==="top",hasText=transcriptLogicalLength>0;
+ const content=top?stamp+speakerLabel+recognizedText+(hasText?"\n":""):(hasText?"\n":"")+stamp+speakerLabel+recognizedText;
+ const insertionPosition=top?0:transcriptLogicalLength;
+ if(top&&hasText)for(const segment of transcriptSegments){segment.start+=content.length;segment.end+=content.length;segment.labelStart+=content.length;segment.labelEnd+=content.length}
+ const labelStart=top?stamp.length:insertionPosition+(hasText?1:0)+stamp.length,start=labelStart+speakerLabel.length;
+ transcriptSegments.push({t0:Number(event.t0)||0,t1:Number(event.t1)||0,start,end:start+recognizedText.length,labelStart,labelEnd:start,speaker:String(event.speaker??"").trim(),speakerName:event.speakerStatus==="identified"?String(event.speakerName||""):""});
+ transcriptSegments.sort((a,b)=>a.start-b.start);transcriptLogicalLength+=content.length;
+ transcriptQueue.push({text:content,position:insertionPosition});
+ if(!transcriptTypingTimer)transcriptTypingTimer=setTimeout(typeNextTranscriptCharacter,0);
+ updatePlaybackAvailability();
 }
 function setTimer(){timerEl.textContent=fmt(Date.now()-startedAt)}
 function cleanUrl(){if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null}}
@@ -142,7 +146,7 @@ function workerMessage({data}){
   if(event.type===9){const seg=transcriptSegments.find(x=>Math.abs(x.t0-Number(event.t0))<0.03&&Math.abs(x.t1-Number(event.t1))<0.03);if(seg){const label=settings.speakerDisplay?(event.speakerName?"["+event.speakerName+"] ":event.speaker?"["+event.speaker+"] ":""):"";const oldLength=seg.labelEnd-seg.labelStart;internalTranscriptUpdate=true;textArea.setRangeText(label,seg.labelStart,seg.labelEnd,"preserve");const delta=label.length-oldLength;seg.labelEnd=seg.labelStart+label.length;seg.start+=delta;seg.end+=delta;seg.speaker=event.speaker||"";seg.speakerName=event.speakerName||"";for(const item of transcriptSegments){if(item!==seg&&item.start>=seg.end-delta){item.start+=delta;item.end+=delta;item.labelStart+=delta;item.labelEnd+=delta}}internalTranscriptUpdate=false;persistTranscript()}return}
   if(event.type===8){status("複数話者の重なりを検出しました");return}
   if(event.text&&event.text.trim()){
-    if(event.type===2){const stamp=settings.timestamps?"["+new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit",second:"2-digit"})+"] ":"";const speakerId=String(event.speaker??"").trim();const speakerName=event.speakerStatus==="identified"?String(event.speakerName||""):"";const speakerLabel=settings.speakerDisplay?(speakerName?"["+speakerName+"] ":speakerId?"["+speakerId+"] ":""):"";const recognizedText=normalizeTranscriptText(event.text).trim();const prefix=transcriptLogicalLength?"\n":"";const labelStart=transcriptLogicalLength+prefix.length+stamp.length;const start=labelStart+speakerLabel.length;enqueueTranscriptText(prefix+stamp+speakerLabel+recognizedText);transcriptSegments.push({t0:Number(event.t0)||0,t1:Number(event.t1)||0,start,end:start+recognizedText.length,labelStart,labelEnd:start,speaker:speakerId,speakerName});updatePlaybackAvailability()}
+    if(event.type===2){const stamp=settings.timestamps?"["+new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit",second:"2-digit"})+"] ":"";const speakerId=String(event.speaker??"").trim();const speakerName=event.speakerStatus==="identified"?String(event.speakerName||""):"";const speakerLabel=settings.speakerDisplay?(speakerName?"["+speakerName+"] ":speakerId?"["+speakerId+"] ":""):"";const recognizedText=normalizeTranscriptText(event.text).trim();enqueueTranscriptUtterance(stamp,speakerLabel,recognizedText,event)}
    else if(event.type===1){status("認識中… "+event.text.trim(),true)}
   }
   return;
@@ -311,9 +315,14 @@ $("#settingsBtn").addEventListener("click",openSettings);$("#settingsClose").add
 $("#saveAudioSetting").addEventListener("change",e=>{settings.saveAudio=e.target.checked;persistSettings();if(!settings.saveAudio){discardPlaybackAudio();clearAudioLocally()}});
 $("#timestampSetting").addEventListener("change",e=>{settings.timestamps=e.target.checked;persistSettings()});
 $("#speakerDisplaySetting").addEventListener("change",e=>{settings.speakerDisplay=e.target.checked;persistSettings()});
+$("#insertPositionSetting").addEventListener("change",e=>{settings.insertPosition=e.target.value;persistSettings();status(settings.insertPosition==="top"?"新しい文を上に追加します":"新しい文を下に追加します")});
+$("#transcriptModeSetting").addEventListener("change",e=>{settings.transcriptMode=e.target.value;persistSettings();applyTranscriptMode()});
 ["vadSensitivity","minSilence","maxPaths"].forEach(id=>$("#"+id).addEventListener("change",e=>{settings[id]=e.target.value;settingsDirty=true;persistSettings();status("認識パラメータは次回の録音開始時にエンジンを再初期化して適用します")}));
 let playbackRequestId=0,chunkPlaybackEnd=null,playbackFocusedSegmentKey="",playbackFrame=0;
-const playToggle=$("#playToggle");
+const playToggle=$("#playToggle"),modeToggle=$("#modeToggle");
+function applyTranscriptMode(){const view=(settings.transcriptMode||"view")==="view";textArea.readOnly=view;modeToggle.textContent=view?"編":"閲";modeToggle.setAttribute("aria-label",view?"編集モードに切替":"閲覧モードに切替");modeToggle.title=view?"編集モード":"閲覧モード";document.body.classList.toggle("transcript-view-mode",view)}
+modeToggle.addEventListener("click",()=>{settings.transcriptMode=(settings.transcriptMode||"view")==="view"?"edit":"view";persistSettings();applyTranscriptMode()});
+applyTranscriptMode();
 function isPlayableSegment(segment){
  const textStart=Number(segment?.start),textEnd=Number(segment?.end),start=Number(segment?.t0),end=Number(segment?.t1);
  return Number.isFinite(textStart)&&Number.isFinite(textEnd)&&textEnd>textStart&&Number.isFinite(start)&&Number.isFinite(end)&&start>=0&&end>start;
@@ -412,7 +421,7 @@ audioEl.addEventListener("play",()=>{updatePlaybackCursor();if(!playbackFrame)pl
 audioEl.addEventListener("pause",()=>{updatePlaybackCursor();if(playbackFrame)cancelAnimationFrame(playbackFrame);playbackFrame=0});
 audioEl.addEventListener("ended",()=>{chunkPlaybackEnd=null;playbackFocusedSegmentKey="";updatePlaybackCursor()});
 audioEl.addEventListener("error",()=>{if(audioBlob){chunkPlaybackEnd=null;playbackFocusedSegmentKey="";status("音声ファイルを読み込めませんでした");updatePlaybackCursor()}});
-function queueCaretPlayback(){void playCaretChunk()}
+function queueCaretPlayback(){if(audioEl.paused)return;void playCaretChunk()}
 document.addEventListener("selectionchange",()=>{if(document.activeElement===textArea)queueCaretPlayback()});
 textArea.addEventListener("keyup",queueCaretPlayback);
 textArea.addEventListener("click",queueCaretPlayback);
@@ -424,7 +433,7 @@ $("#speakerAdd").addEventListener("click",()=>{const name=$("#speakerInput").val
 $("#speakerInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("#speakerAdd").click()});
 $("#speakerSave").addEventListener("click",()=>asrWorker?.postMessage({type:"speaker-save"}));
 $("#speakerRelabel").addEventListener("click",()=>asrWorker?.postMessage({type:"speaker-relabel"}));
-$("#speakerAssignBtn").addEventListener("click",()=>{const id=$("#speakerAssignSelect").value;const start=textArea.selectionStart,end=textArea.selectionEnd;if(!id){status("割当先の話者を選択してください");return}if(start===end){status("文字起こし欄で対象の発話を選択してください");return}const seg=transcriptSegments.find(x=>start<x.end&&end>x.start);if(!seg){status("選択範囲に対応する発話区間がありません");return}const profile=speakerProfiles.find(x=>x.id===id);asrWorker?.postMessage({type:"speaker-label",t0:seg.t0,t1:seg.t1,id,name:profile?.name||""});status("話者ラベルを更新しています…")});
+$("#speakerAssignBtn").addEventListener("click",()=>{const id=$("#speakerAssignSelect").value;const {start,end}=selectedTranscriptRange;if(!id){status("割当先の話者を選択してください");return}if(start===end){status("閲覧画面で対象の発話テキストを範囲選択してください");return}const targets=transcriptSegments.filter(x=>start<x.end&&end>x.start&&isPlayableSegment(x));if(!targets.length){status("選択範囲に対応する発話区間がありません");return}const profile=speakerProfiles.find(x=>x.id===id);for(const seg of targets)asrWorker?.postMessage({type:"speaker-label",t0:seg.t0,t1:seg.t1,id,name:profile?.name||""});status(targets.length+"件の発話に話者を割り当てています…");closeSettings()});
 $("#speakerInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("#speakerAdd").click()});
 $("#shareBtn").addEventListener("click",async()=>{
  const transcript=textArea.value.trim(),files=[];
