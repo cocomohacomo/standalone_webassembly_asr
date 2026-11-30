@@ -318,7 +318,7 @@ $("#speakerDisplaySetting").addEventListener("change",e=>{settings.speakerDispla
 $("#insertPositionSetting").addEventListener("change",e=>{settings.insertPosition=e.target.value;persistSettings();status(settings.insertPosition==="top"?"新しい文を上に追加します":"新しい文を下に追加します")});
 $("#transcriptModeSetting").addEventListener("change",e=>{settings.transcriptMode=e.target.value;persistSettings();applyTranscriptMode()});
 ["vadSensitivity","minSilence","maxPaths"].forEach(id=>$("#"+id).addEventListener("change",e=>{settings[id]=e.target.value;settingsDirty=true;persistSettings();status("認識パラメータは次回の録音開始時にエンジンを再初期化して適用します")}));
-let playbackRequestId=0,chunkPlaybackEnd=null,playbackFocusedSegmentKey="",playbackFrame=0;
+let playbackRequestId=0,chunkPlaybackEnd=null,playbackFrame=0;
 const playToggle=$("#playToggle"),modeToggle=$("#modeToggle");
 function setToggleState(button,active,label,svg){button.classList.toggle("is-active",active);button.setAttribute("aria-pressed",String(active));button.setAttribute("aria-label",label);button.title=label;button.innerHTML=svg}
 const playbackIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16 9a5 5 0 0 1 0 6M18.5 6.5a9 9 0 0 1 0 11"/></svg>';
@@ -334,13 +334,13 @@ function isPlayableSegment(segment){
 }
 function updatePlaybackCursor(){playToggle.classList.toggle("is-playing",!audioEl.paused)}
 function stopChunkPlayback(){
- playbackRequestId++;chunkPlaybackEnd=null;playbackFocusedSegmentKey="";
+ playbackRequestId++;chunkPlaybackEnd=null;
  if(!audioEl.paused)audioEl.pause();
  updatePlaybackCursor();
 }
 function updatePlaybackAvailability(){
  // The transport control belongs to the audio asset, not to transcript metadata.
- // Segment metadata only enables caret-based playback; it must not hide the control.
+ // Segment metadata only enables tapped-chunk playback; it must not hide the control.
  const hasAudio=!!audioBlob;
  const hasSegments=transcriptSegments.some(isPlayableSegment);
  playToggle.hidden=!hasAudio;
@@ -364,10 +364,9 @@ function findTranscriptSegmentAtPosition(position){
  for(const segment of valid){const start=Number(segment.start),end=Number(segment.end);if(point>=start&&point<end)return segment}
  return null;
 }
-function segmentPlaybackKey(segment){return [segment.t0,segment.t1,segment.start,segment.end].join(":")}
 function finishChunkPlaybackIfNeeded(){
  if(chunkPlaybackEnd==null||audioEl.currentTime<chunkPlaybackEnd-0.025)return false;
- chunkPlaybackEnd=null;playbackFocusedSegmentKey="";audioEl.pause();updatePlaybackCursor();return true;
+ chunkPlaybackEnd=null;audioEl.pause();updatePlaybackCursor();return true;
 }
 function animatePlaybackCursor(){
  finishChunkPlaybackIfNeeded();updatePlaybackCursor();
@@ -376,12 +375,12 @@ function animatePlaybackCursor(){
 async function playTappedChunk(position){
  const requestId=++playbackRequestId,segment=audioBlob?findTranscriptSegmentAtPosition(position):null;
  if(!segment){
-  chunkPlaybackEnd=null;playbackFocusedSegmentKey="";
+  chunkPlaybackEnd=null;
   if(!audioEl.paused)audioEl.pause();
   updatePlaybackCursor();return;
  }
- const start=Number(segment.t0),end=Number(segment.t1),key=segmentPlaybackKey(segment);
- playbackFocusedSegmentKey=key;chunkPlaybackEnd=end;
+ const start=Number(segment.t0),end=Number(segment.t1);
+ chunkPlaybackEnd=end;
  try{
   if(requestId!==playbackRequestId)return;
   if(!audioEl.paused)audioEl.pause();
@@ -390,7 +389,7 @@ async function playTappedChunk(position){
   if(requestId!==playbackRequestId)return;
  }catch(error){
   if(requestId!==playbackRequestId)return;
-  chunkPlaybackEnd=null;playbackFocusedSegmentKey="";
+  chunkPlaybackEnd=null;
   const hint=error.name==="NotAllowedError"?"再生モード中にテキストをタップして再生してください":(error.message||"再生エラー");
   status("チャンクを再生できません: "+hint);console.error("Chunk playback failed",error);updatePlaybackCursor();
  }
@@ -399,8 +398,8 @@ textArea.addEventListener("click",event=>{if(!settings.playbackMode||!audioBlob|
 audioEl.addEventListener("timeupdate",()=>{finishChunkPlaybackIfNeeded();updatePlaybackCursor()});
 audioEl.addEventListener("play",()=>{updatePlaybackCursor();if(!playbackFrame)playbackFrame=requestAnimationFrame(animatePlaybackCursor)});
 audioEl.addEventListener("pause",()=>{updatePlaybackCursor();if(playbackFrame)cancelAnimationFrame(playbackFrame);playbackFrame=0});
-audioEl.addEventListener("ended",()=>{chunkPlaybackEnd=null;playbackFocusedSegmentKey="";updatePlaybackCursor()});
-audioEl.addEventListener("error",()=>{if(audioBlob){chunkPlaybackEnd=null;playbackFocusedSegmentKey="";status("音声ファイルを読み込めませんでした");updatePlaybackCursor()}});
+audioEl.addEventListener("ended",()=>{chunkPlaybackEnd=null;updatePlaybackCursor()});
+audioEl.addEventListener("error",()=>{if(audioBlob){chunkPlaybackEnd=null;status("音声ファイルを読み込めませんでした");updatePlaybackCursor()}});
 
 textArea.addEventListener("input",()=>{if(!internalTranscriptUpdate){if(transcriptTypingTimer)clearTimeout(transcriptTypingTimer);transcriptTypingTimer=0;transcriptQueue.length=0;transcriptLogicalLength=textArea.value.length;resetTranscriptPlaybackSegments()}fitTranscriptArea();persistTranscript()});
 $("#dictionaryAdd").addEventListener("click",()=>{const value=$("#dictionaryInput").value.trim();if(!value)return;if(!settings.dictionary.includes(value))settings.dictionary.push(value);$("#dictionaryInput").value="";persistSettings();renderSettingsListsOnce()});
