@@ -37,7 +37,7 @@ async function waitForTranscript(page, label, previousText) {
 async function verifyCaretChunkPlayback(page) {
   const segment = await page.evaluate(() => {
     const area = document.querySelector("#text");
-    area.blur();
+    area.focus();
     const valid = transcriptSegments.find(item =>
       Number.isFinite(Number(item.t0)) && Number.isFinite(Number(item.t1)) &&
       Number(item.t1) > Number(item.t0) && Number(item.end) > Number(item.start)
@@ -48,9 +48,12 @@ async function verifyCaretChunkPlayback(page) {
     valid.t0 = 1.25;
     valid.t1 = 2.25;
     area.setSelectionRange(Number(valid.start), Number(valid.start) + 1);
-    return { t0: Number(valid.t0), t1: Number(valid.t1), visible: !document.querySelector("#playToggle").hidden };
+    return { t0: Number(valid.t0), t1: Number(valid.t1), visible: !document.querySelector("#playToggle").hidden, paused: document.querySelector("#audio").paused };
   });
   if (!segment || !segment.visible || segment.t0 <= 0) throw new Error("PLAYBACK_E2E: no valid non-zero caret playback segment");
+  await page.waitForTimeout(250);
+  const pausedBeforeButton = await page.locator("#audio").evaluate(audio => audio.paused);
+  if (!pausedBeforeButton) throw new Error("PLAYBACK_E2E: caret movement started playback while paused");
   await page.locator("#playToggle").click();
   await page.waitForFunction(start => {
     const audio = document.querySelector("#audio");
@@ -68,6 +71,66 @@ async function verifyCaretChunkPlayback(page) {
   console.log("PLAYBACK_E2E_SUCCESS caret_seek_and_chunk_stop " + JSON.stringify({ segment, stopped }));
 }
 
+
+async function verifyTranscriptModeControls(page) {
+  const initial = await page.evaluate(() => ({
+    fixed: getComputedStyle(document.querySelector("#modeToggle")).position,
+    view: document.querySelector("#text").readOnly,
+    hasInsertSetting: !!document.querySelector("#insertPositionSetting"),
+    hasModeSetting: !!document.querySelector("#transcriptModeSetting")
+  }));
+  if (initial.fixed !== "fixed" || !initial.view || !initial.hasInsertSetting || !initial.hasModeSetting) {
+    throw new Error("TRANSCRIPT_MODE_E2E: invalid initial controls " + JSON.stringify(initial));
+  }
+  await page.locator("#modeToggle").click();
+  const editing = await page.locator("#text").evaluate(area => !area.readOnly);
+  if (!editing) throw new Error("TRANSCRIPT_MODE_E2E: edit mode did not enable editing");
+  await page.locator("#modeToggle").click();
+  const viewing = await page.locator("#text").evaluate(area => area.readOnly);
+  if (!viewing) throw new Error("TRANSCRIPT_MODE_E2E: view mode did not disable keyboard editing");
+  console.log("TRANSCRIPT_MODE_E2E_SUCCESS " + JSON.stringify(initial));
+}
+
+async function verifyTranscriptInsertionOrder(page) {
+  const result = await page.evaluate(async () => {
+    const area = document.querySelector("#text");
+    const saved = {
+      value: area.value,
+      logicalLength: transcriptLogicalLength,
+      segments: JSON.parse(JSON.stringify(transcriptSegments)),
+      position: settings.insertPosition
+    };
+    const run = async (position, text) => {
+      area.value = "既存文";
+      transcriptLogicalLength = area.value.length;
+      transcriptSegments = [];
+      transcriptQueue.length = 0;
+      settings.insertPosition = position;
+      enqueueTranscriptUtterance("", "", text, { t0: 1, t1: 2 });
+      await new Promise(resolve => {
+        const check = () => transcriptQueue.length ? setTimeout(check, 0) : setTimeout(resolve, 0);
+        check();
+      });
+      return { value: area.value, segment: transcriptSegments[0] };
+    };
+    const top = await run("top", "新しい文");
+    const bottom = await run("bottom", "追加文");
+    area.value = saved.value;
+    transcriptLogicalLength = saved.logicalLength;
+    transcriptSegments = saved.segments;
+    settings.insertPosition = saved.position;
+    fitTranscriptArea();
+    flushTranscriptPersistence();
+    updatePlaybackAvailability();
+    return { top, bottom };
+  });
+  if (result.top.value !== "新しい文\\n既存文" ||
+      result.bottom.value !== "既存文\\n追加文" ||
+      result.top.segment.start !== 0 || result.bottom.segment.start !== "既存文\\n".length) {
+    throw new Error("TRANSCRIPT_INSERTION_E2E: wrong order or segment offsets " + JSON.stringify(result));
+  }
+  console.log("TRANSCRIPT_INSERTION_E2E_SUCCESS");
+}
 
 async function verifyFloatingPlaybackButton(page) {
   const result = await page.evaluate(() => {
@@ -194,6 +257,8 @@ async function startAndRecognize(page, label) {
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload({ waitUntil: "networkidle" });
     await verifyFloatingPlaybackButton(page);
+    await verifyTranscriptModeControls(page);
+    await verifyTranscriptInsertionOrder(page);
     await verifySystemAudioCaptureOptions(page);
     await startAndRecognize(page, "ONLINE");
     await verifyCaretChunkPlayback(page);
