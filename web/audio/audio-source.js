@@ -60,7 +60,7 @@
       const audioTracks = this.captureStream.getAudioTracks();
       if (!audioTracks.length) {
         await this.stop();
-        throw new Error("共有対象の音声がありません。共有画面でタブ音声を有効にしてください");
+        throw new Error("選択した共有対象から音声を取得できません。タブ共有ではタブ音声、画面共有ではシステム音声を有効にしてください");
       }
       // Keep the display track alive for the capture session, but never pass
       // it to MediaRecorder or the ASR graph.
