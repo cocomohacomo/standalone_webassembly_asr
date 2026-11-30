@@ -218,7 +218,7 @@ async function stopLivePcm(){
  workletNode=null;sourceNode=null;audioContext=null;
  if(asrReady)await waitForAsrFlush();
 }
-$("#audioInputModeSetting").addEventListener("change",event=>{if(recorder?.state==="recording"){event.target.value=audioInputMode;status("録音中は入力方式を変更できません");return}audioInputMode=event.target.value;settings.audioInputMode=audioInputMode;persistSettings();status(audioInputMode==="system"?"入力方式: ブラウザタブ音声":"入力方式: マイク")});
+$("#audioInputModeSetting").addEventListener("change",event=>{if(recorder?.state==="recording"){event.target.value=audioInputMode;status("録音中は入力方式を変更できません");return}audioInputMode=event.target.value;settings.audioInputMode=audioInputMode;persistSettings();status(audioInputMode==="system"?"入力方式: ブラウザタブ・画面/システム音声":"入力方式: マイク")});
 
 recordBtn.addEventListener("click",async()=>{
  if(recordingFinalizing){status("録音データを確定しています…");return}
@@ -271,7 +271,7 @@ recordBtn.addEventListener("click",async()=>{
    }
   };
   sessionRecorder.start(500);startedAt=Date.now();setTimer();timerId=setInterval(setTimer,1000);recordBtn.textContent="■";recordBtn.disabled=false;stopBtn.disabled=false;
-  status(audioInputMode==="system"?"タブ音声・日本語認識中…":"録音・日本語認識中…",true);
+  status(audioInputMode==="system"?"共有音声・日本語認識中…":"録音・日本語認識中…",true);
  }catch(err){
   const message=err.name==="NotAllowedError"?(audioInputMode==="system"?"画面・音声共有が許可されていません":"マイクの使用が許可されていません"):err.message||"認識を開始できません";
   status("開始エラー: "+message);console.error(err);

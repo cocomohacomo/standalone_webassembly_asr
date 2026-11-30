@@ -73,25 +73,28 @@ model notice at `/THIRD_PARTY_NOTICES.md`. The application repository's own
 `LICENSE` does not replace any third-party license.
 
 
-## Browser-tab audio transcription
+## Shared browser and system audio transcription
 
-The recorder supports microphone and browser-tab audio through a source-adapter
-boundary. Choose **タブ音声** beside the record button, start capture, then
-select the browser tab playing the source audio. In Chromium desktop browsers,
-enable the tab-audio sharing option in the browser share picker. The app records
-only selected audio tracks; the required display video track is never connected
-to the ASR pipeline or MediaRecorder.
+The recorder supports microphone input and shared browser/window/display audio
+through a source-adapter boundary. Choose the shared-audio input in settings,
+start capture, then select a browser tab, application window, or entire display
+in the browser picker. On supported desktop Chromium/OS combinations, enable
+the offered tab/window/system-audio option. The app sends only selected audio
+tracks to ASR and MediaRecorder; the required display video track is never
+connected to the recognition graph.
 
-The browser source feeds the same mono 16 kHz PCM AudioWorklet and WASM Worker
-protocol as microphone input. Model loading, recognition, transcript handling,
-and local storage remain shared. The adapter contract is independent of the
-browser capture API so a future Android native AudioPlaybackCapture adapter
-can feed the same PCM pipeline.
+The shared-audio source feeds the same mono 16 kHz PCM AudioWorklet and WASM
+Worker protocol as microphone input. Model loading, recognition, transcript
+handling, and local storage remain shared.
 
-Limitations: browser-tab capture depends on browser/OS support and explicit
-user permission. The app cannot force a YouTube player or OS mute state. Mute
-the device speakers/output rather than muting the source tab itself; muting
-the source tab may also mute captured audio. Android Chrome/PWA support is not
-assumed and must be verified on-device. Capturing other Android apps requires
-a future native implementation and remains subject to Android capture policy
-and the source app's capture-allowance.
+**Important platform boundary:** getDisplayMedia support and audio availability
+are controlled by the browser and OS. The browser may return no audio track
+even when audio was requested. Android Chrome/PWA does not provide a supported
+way for this web app to capture arbitrary audio from other Android apps.
+Capturing other apps on Android requires a native Android host using
+MediaProjection plus AudioPlaybackCapture (Android 10/API 29 or later).
+Android also restricts capture by playback usage, source-app capture policy,
+manifest opt-in, and user profile. Some apps deliberately block capture.
+Setting the phone's speaker/media volume to zero is different from muting the
+source app: this implementation does not change either setting, and zero-volume
+capture must be verified on each supported browser/OS path rather than assumed.
