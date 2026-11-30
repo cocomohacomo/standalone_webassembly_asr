@@ -45,16 +45,10 @@
       if (!navigator.mediaDevices?.getDisplayMedia) throw new Error("このブラウザはタブ音声共有に対応していません");
       // Must be invoked directly from the user's explicit start action.
       this.captureStream = await navigator.mediaDevices.getDisplayMedia({
-        // Let the user choose a browser tab, window, or full display.
-        // Desktop Chromium can expose tab/window audio and, where supported,
-        // the OS playback mix when a full display is shared.
-        video: true,
+        video: { displaySurface: "browser" },
         audio: true,
         selfBrowserSurface: "exclude",
-        preferCurrentTab: false,
-        systemAudio: "include",
-        windowAudio: "system",
-        monitorTypeSurfaces: "include",
+        systemAudio: "exclude",
         surfaceSwitching: "include"
       });
       const audioTracks = this.captureStream.getAudioTracks();

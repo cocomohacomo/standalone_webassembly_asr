@@ -90,7 +90,12 @@ async function verifySystemAudioCaptureOptions(page) {
   const result = await page.evaluate(async () => {
     const mediaDevices = navigator.mediaDevices;
     const original = mediaDevices.getDisplayMedia;
+    const OriginalMediaStream = window.MediaStream;
     let requested = null;
+    window.MediaStream = class {
+      constructor(tracks) { this.tracks = tracks; }
+      getAudioTracks() { return this.tracks; }
+    };
     mediaDevices.getDisplayMedia = async options => {
       requested = options;
       const track = () => ({ addEventListener() {}, stop() {} });
@@ -106,6 +111,7 @@ async function verifySystemAudioCaptureOptions(page) {
       return { requested, hasAudioOnlyStream };
     } finally {
       mediaDevices.getDisplayMedia = original;
+      window.MediaStream = OriginalMediaStream;
     }
   });
   if (!result.hasAudioOnlyStream || result.requested?.systemAudio !== "include" ||

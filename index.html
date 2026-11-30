@@ -38,7 +38,7 @@ button:disabled{opacity:.4}
 #clearBtn{bottom:calc(116px + env(safe-area-inset-bottom))}
 @media(min-width:700px){main{padding-left:24px;padding-right:24px}}
 .transcript{position:relative;display:block;min-width:0;width:100%}
-#playToggle{position:fixed;top:calc(74px + env(safe-area-inset-top));right:max(12px,calc((100vw - 776px)/2));transform:none;z-index:14;display:grid;place-items:center;width:20px;height:20px;padding:0;border:2px solid #fff;border-radius:50%;background:#171717;color:#fff;font-size:9px;font-weight:700;line-height:1;box-shadow:0 0 0 1px #17171755,0 1px 3px #0002;cursor:pointer;touch-action:manipulation}
+#playToggle{position:absolute;top:8px;right:8px;transform:none;z-index:4;display:grid;place-items:center;width:20px;height:20px;padding:0;border:2px solid #fff;border-radius:50%;background:#171717;color:#fff;font-size:9px;font-weight:700;line-height:1;box-shadow:0 0 0 1px #17171755,0 1px 3px #0002;cursor:pointer;touch-action:manipulation}
 #playToggle:active{transform:scale(1.08)}
 #playToggle[hidden]{display:none!important}
 #text{padding-right:34px}
@@ -58,7 +58,7 @@ button:disabled{opacity:.4}
 <div id="settingsPanel" role="dialog" aria-modal="true" aria-label="設定">
 <div class="settings-sheet">
 <div class="settings-head"><span>設定</span><button id="settingsClose" type="button">閉じる</button></div>
-<div class="settings-group"><h3>音声入力</h3><div class="setting-row"><label for="audioInputModeSetting">入力ソース</label><select id="audioInputModeSetting" class="setting-select"><option value="mic">マイク</option><option value="system">ブラウザタブ・画面/システム音声</option></select></div><button id="openAudioFromSettings" type="button">端末内の音声ファイルを開く</button></div>
+<div class="settings-group"><h3>音声入力</h3><div class="setting-row"><label for="audioInputModeSetting">入力ソース</label><select id="audioInputModeSetting" class="setting-select"><option value="mic">マイク</option><option value="system">ブラウザタブ音声</option></select></div><button id="openAudioFromSettings" type="button">端末内の音声ファイルを開く</button></div>
 <div class="setting-row"><label for="saveAudioSetting">録音音声を保存</label><input id="saveAudioSetting" type="checkbox"></div>
 <div class="setting-row"><label for="timestampSetting">タイムスタンプ表示</label><input id="timestampSetting" type="checkbox"></div>
 <div class="setting-row"><label for="speakerDisplaySetting">話者表示</label><input id="speakerDisplaySetting" type="checkbox"></div><div class="settings-group"><h3>認識精度・挙動</h3><label>VAD感度 <select id="vadSensitivity" class="setting-select"><option value="0.15">高</option><option value="0.25">標準</option><option value="0.4">低</option></select></label><div class="setting-row"><label for="minSilence">無音判定 (秒)</label><select id="minSilence" class="setting-select"><option value="0.3">0.3</option><option value="0.5">0.5</option><option value="0.8">0.8</option></select></div><div class="setting-row"><label for="maxPaths">認識候補数</label><select id="maxPaths" class="setting-select"><option value="4">4</option><option value="8">8</option><option value="12">12</option></select></div></div>
