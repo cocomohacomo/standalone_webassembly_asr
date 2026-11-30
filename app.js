@@ -8,6 +8,8 @@ async function clearAudioLocally(){try{const db=await openLocalDb();await new Pr
 let transcriptPersistTimer=0;
 function flushTranscriptPersistence(){
  if(transcriptPersistTimer){clearTimeout(transcriptPersistTimer);transcriptPersistTimer=0}
+ if(transcriptTypingTimer){clearTimeout(transcriptTypingTimer);transcriptTypingTimer=0}
+ while(transcriptQueue.length){const job=transcriptQueue.shift();textArea.setRangeText(job.text,job.position,job.position,"preserve")}
  try{
   const normalized=normalizeTranscriptText(textArea.value);
   if(normalized!==textArea.value){textArea.value=normalized;fitTranscriptArea();transcriptLogicalLength=normalized.length}
@@ -109,7 +111,7 @@ function typeNextTranscriptCharacter(){
 }
 function enqueueTranscriptUtterance(stamp,speakerLabel,recognizedText,event){
  const top=(settings.insertPosition||"bottom")==="top",hasText=transcriptLogicalLength>0;
- const content=top?stamp+speakerLabel+recognizedText+(hasText?"\\n":""):(hasText?"\\n":"")+stamp+speakerLabel+recognizedText;
+ const content=top?stamp+speakerLabel+recognizedText+(hasText?"\n":""):(hasText?"\n":"")+stamp+speakerLabel+recognizedText;
  const insertionPosition=top?0:transcriptLogicalLength;
  if(top&&hasText)for(const segment of transcriptSegments){segment.start+=content.length;segment.end+=content.length;segment.labelStart+=content.length;segment.labelEnd+=content.length}
  const labelStart=top?stamp.length:insertionPosition+(hasText?1:0)+stamp.length,start=labelStart+speakerLabel.length;
