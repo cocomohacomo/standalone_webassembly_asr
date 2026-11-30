@@ -38,28 +38,34 @@ async function verifyTappedChunkPlayback(page) {
   const segments = await page.evaluate(() => {
     const area = document.querySelector("#text");
     area.focus();
-    const valid = transcriptSegments.filter(item =>
+    const valid = transcriptSegments.find(item =>
       Number.isFinite(Number(item.t0)) && Number.isFinite(Number(item.t1)) &&
-      Number(item.t1) > Number(item.t0) && Number(item.end) > Number(item.start)
-    ).slice(0, 2);
-    if (valid.length < 2) return [];
-    // Give two real transcript ranges distinct seek windows so the test can
-    // verify that a rapid second tap cancels the first chunk and starts the next.
-    valid[0].t0 = 1.25;
-    valid[0].t1 = 2.25;
-    valid[1].t0 = 2.5;
-    valid[1].t1 = 3.5;
-    return valid.map(item => ({
+      Number(item.t1) > Number(item.t0) && Number(item.end) - Number(item.start) >= 2
+    );
+    if (!valid) return [];
+    // Split one real segment into two adjacent text ranges. Both chunks then
+    // belong to the same recording Blob, so this tests tap replacement without
+    // mixing timestamps from separate recording sessions.
+    const originalEnd = Number(valid.end);
+    const middle = Number(valid.start) + Math.floor((originalEnd - Number(valid.start)) / 2);
+    if (middle <= Number(valid.start) || middle >= originalEnd) return [];
+    const second = { ...valid, start: middle, end: originalEnd, t0: 2.5, t1: 3.5 };
+    valid.end = middle;
+    valid.t0 = 1.25;
+    valid.t1 = 2.25;
+    const index = transcriptSegments.indexOf(valid);
+    transcriptSegments.splice(index + 1, 0, second);
+    return [valid, second].map(item => ({
       start: Number(item.start), end: Number(item.end),
       t0: Number(item.t0), t1: Number(item.t1)
     }));
   });
   if (segments.length !== 2 || segments[0].t0 <= 0 || segments[1].t0 <= segments[0].t0) {
-    throw new Error("PLAYBACK_E2E: two valid timed transcript chunks are required for rapid-tap verification " + JSON.stringify(segments));
+    throw new Error("PLAYBACK_E2E: one recording must provide two adjacent timed text chunks " + JSON.stringify(segments));
   }
 
-  // Playback mode is persistent. Make the test idempotent when it is run
-  // after another session instead of blindly toggling an already-active mode off.
+  // Playback mode is persistent. Make the test idempotent instead of blindly
+  // toggling an already-active mode off.
   const modeActive = await page.locator("#playToggle").getAttribute("aria-pressed");
   if (modeActive !== "true") await page.locator("#playToggle").click();
   if (await page.locator("#playToggle").getAttribute("aria-pressed") !== "true") {
@@ -291,8 +297,8 @@ async function startAndRecognize(page, label) {
     await verifyTranscriptInsertionOrder(page);
     await verifySystemAudioCaptureOptions(page);
     await startAndRecognize(page, "ONLINE");
-    await startAndRecognize(page, "ONLINE_SECOND_SESSION");
     await verifyTappedChunkPlayback(page);
+    await startAndRecognize(page, "ONLINE_SECOND_SESSION");
 
     // Isolate the offline run from the online transcript. The application persists
     // recognized text across reloads, so comparing against a partially streamed
