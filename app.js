@@ -27,7 +27,7 @@ const recordBtn=$("#recordBtn"),stopBtn=$("#stopBtn"),timerEl=$("#timer"),status
 const installBtn=$("#installBtn");
 const appVersion=$("#appVersion");
 fetch("./VERSION").then(r=>r.ok?r.text():Promise.reject()).then(v=>{appVersion.textContent=v.trim();document.title="文字起こしアプリ v"+v.trim()}).catch(()=>{appVersion.textContent="0.1.0";document.title="文字起こしアプリ v0.1.0"});
-const settingsDefaults={audioInputMode:"mic",saveAudio:true,timestamps:false,speakerDisplay:false,insertPosition:"bottom",transcriptMode:"view",vadSensitivity:"0.25",minSilence:"0.5",maxPaths:"8",dictionary:[],speakers:[]};
+const settingsDefaults={audioInputMode:"mic",saveAudio:true,timestamps:false,speakerDisplay:false,insertPosition:"bottom",transcriptMode:"view",playbackMode:false,vadSensitivity:"0.25",minSilence:"0.5",maxPaths:"8",dictionary:[],speakers:[]};
 let settings={...settingsDefaults};
 try{settings={...settingsDefaults,...JSON.parse(localStorage.getItem("vnnSettings")||"{}")}}catch{}
 function persistSettings(){localStorage.setItem("vnnSettings",JSON.stringify(settings))}
@@ -320,14 +320,19 @@ $("#transcriptModeSetting").addEventListener("change",e=>{settings.transcriptMod
 ["vadSensitivity","minSilence","maxPaths"].forEach(id=>$("#"+id).addEventListener("change",e=>{settings[id]=e.target.value;settingsDirty=true;persistSettings();status("認識パラメータは次回の録音開始時にエンジンを再初期化して適用します")}));
 let playbackRequestId=0,chunkPlaybackEnd=null,playbackFocusedSegmentKey="",playbackFrame=0;
 const playToggle=$("#playToggle"),modeToggle=$("#modeToggle");
-function applyTranscriptMode(){const view=(settings.transcriptMode||"view")==="view";textArea.readOnly=view;modeToggle.textContent=view?"編":"閲";modeToggle.setAttribute("aria-label",view?"編集モードに切替":"閲覧モードに切替");modeToggle.title=view?"編集モード":"閲覧モード";document.body.classList.toggle("transcript-view-mode",view)}
+function setToggleState(button,active,label,svg){button.classList.toggle("is-active",active);button.setAttribute("aria-pressed",String(active));button.setAttribute("aria-label",label);button.title=label;button.innerHTML=svg}
+const playbackIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16 9a5 5 0 0 1 0 6M18.5 6.5a9 9 0 0 1 0 11"/></svg>';
+const editIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="m16.5 3.5 4 4L8 20l-5 1 1-5L16.5 3.5Z"/></svg>';
+function applyPlaybackMode(){const active=!!settings.playbackMode;setToggleState(playToggle,active,active?"再生モードを終了":"再生モード",playbackIcon);document.body.classList.toggle("transcript-playback-mode",active);if(!active)stopChunkPlayback()}
+function applyTranscriptMode(){const view=(settings.transcriptMode||"view")==="view";textArea.readOnly=view;setToggleState(modeToggle,!view,view?"編集モードに切替":"閲覧モードに切替",editIcon);document.body.classList.toggle("transcript-view-mode",view)}
 modeToggle.addEventListener("click",()=>{settings.transcriptMode=(settings.transcriptMode||"view")==="view"?"edit":"view";persistSettings();applyTranscriptMode()});
-applyTranscriptMode();
+playToggle.addEventListener("click",()=>{settings.playbackMode=!settings.playbackMode;persistSettings();applyPlaybackMode()});
+applyTranscriptMode();applyPlaybackMode();
 function isPlayableSegment(segment){
  const textStart=Number(segment?.start),textEnd=Number(segment?.end),start=Number(segment?.t0),end=Number(segment?.t1);
  return Number.isFinite(textStart)&&Number.isFinite(textEnd)&&textEnd>textStart&&Number.isFinite(start)&&Number.isFinite(end)&&start>=0&&end>start;
 }
-function updatePlaybackCursor(){playToggle.textContent=audioEl.paused?"▶":"Ⅱ";playToggle.setAttribute("aria-label",audioEl.paused?"再生":"一時停止")}
+function updatePlaybackCursor(){playToggle.classList.toggle("is-playing",!audioEl.paused)}
 function stopChunkPlayback(){
  playbackRequestId++;chunkPlaybackEnd=null;playbackFocusedSegmentKey="";
  if(!audioEl.paused)audioEl.pause();
@@ -340,6 +345,8 @@ function updatePlaybackAvailability(){
  const hasSegments=transcriptSegments.some(isPlayableSegment);
  playToggle.hidden=!hasAudio;
  $(".transcript").classList.toggle("has-playback",hasAudio&&hasSegments);
+ playToggle.disabled=!hasAudio||!hasSegments;
+ if(!hasSegments&&settings.playbackMode){settings.playbackMode=false;persistSettings();applyPlaybackMode()}
 }
 function resetTranscriptPlaybackSegments(){
  stopChunkPlayback();transcriptSegments=[];
@@ -351,17 +358,11 @@ function discardPlaybackAudio(){
  audioEl.removeAttribute("src");audioEl.load();cleanUrl();audioEl.classList.add("hide");
  $("#downloadAudioBtn").disabled=true;updatePlaybackAvailability();
 }
-function findTranscriptSegmentAtCaret(){
- const caret=textArea.selectionStart??0,valid=transcriptSegments.filter(isPlayableSegment);
- if(!valid.length||caret<Number(valid[0].start))return null;
- let nearest=null,nearestDistance=Infinity;
- for(const segment of valid){
-  const start=Number(segment.start),end=Number(segment.end);
-  if(caret>=start&&caret<=end)return segment;
-  const distance=caret<start?start-caret:caret-end;
-  if(distance<nearestDistance){nearest=segment;nearestDistance=distance}
- }
- return nearest;
+function findTranscriptSegmentAtPosition(position){
+ const point=Number(position)||0,valid=transcriptSegments.filter(isPlayableSegment);
+ if(!valid.length)return null;
+ for(const segment of valid){const start=Number(segment.start),end=Number(segment.end);if(point>=start&&point<end)return segment}
+ return null;
 }
 function segmentPlaybackKey(segment){return [segment.t0,segment.t1,segment.start,segment.end].join(":")}
 function finishChunkPlaybackIfNeeded(){
@@ -372,15 +373,14 @@ function animatePlaybackCursor(){
  finishChunkPlaybackIfNeeded();updatePlaybackCursor();
  if(!audioEl.paused&&!audioEl.ended)playbackFrame=requestAnimationFrame(animatePlaybackCursor);else playbackFrame=0;
 }
-async function playCaretChunk(){
- const requestId=++playbackRequestId,segment=audioBlob?findTranscriptSegmentAtCaret():null;
+async function playTappedChunk(position){
+ const requestId=++playbackRequestId,segment=audioBlob?findTranscriptSegmentAtPosition(position):null;
  if(!segment){
   chunkPlaybackEnd=null;playbackFocusedSegmentKey="";
   if(!audioEl.paused)audioEl.pause();
   updatePlaybackCursor();return;
  }
  const start=Number(segment.t0),end=Number(segment.t1),key=segmentPlaybackKey(segment);
- if(key===playbackFocusedSegmentKey&&!audioEl.paused)return;
  playbackFocusedSegmentKey=key;chunkPlaybackEnd=end;
  try{
   if(requestId!==playbackRequestId)return;
@@ -391,40 +391,17 @@ async function playCaretChunk(){
  }catch(error){
   if(requestId!==playbackRequestId)return;
   chunkPlaybackEnd=null;playbackFocusedSegmentKey="";
-  const hint=error.name==="NotAllowedError"?"再生ボタンをタップして音声再生を許可してください":(error.message||"再生エラー");
+  const hint=error.name==="NotAllowedError"?"再生モード中にテキストをタップして再生してください":(error.message||"再生エラー");
   status("チャンクを再生できません: "+hint);console.error("Chunk playback failed",error);updatePlaybackCursor();
  }
 }
-async function togglePlayback(){
- if(!audioBlob){status("再生できる録音音声がありません");return}
- if(!audioEl.paused){stopChunkPlayback();return}
- const hasSegments=transcriptSegments.some(isPlayableSegment);
- if(hasSegments){playbackFocusedSegmentKey="";void playCaretChunk();return}
- // Audio can be restored independently from transcript timing metadata.
- // Keep playback usable instead of exposing a dead/hidden transport button.
- const requestId=++playbackRequestId;
- chunkPlaybackEnd=null;playbackFocusedSegmentKey="";
- try{
-  if(audioEl.ended||audioEl.currentTime>=audioEl.duration)audioEl.currentTime=0;
-  await audioEl.play();
-  if(requestId!==playbackRequestId)return;
-  updatePlaybackCursor();
- }catch(error){
-  if(requestId!==playbackRequestId)return;
-  const hint=error.name==="NotAllowedError"?"再生ボタンをもう一度タップして音声再生を許可してください":(error.message||"再生エラー");
-  status("音声を再生できません: "+hint);console.error("Audio playback failed",error);updatePlaybackCursor();
- }
-}
-playToggle.addEventListener("click",event=>{event.preventDefault();togglePlayback()});
+textArea.addEventListener("click",event=>{if(!settings.playbackMode||!audioBlob||!transcriptSegments.some(isPlayableSegment))return;const position=textArea.selectionStart??0;void playTappedChunk(position)});
 audioEl.addEventListener("timeupdate",()=>{finishChunkPlaybackIfNeeded();updatePlaybackCursor()});
 audioEl.addEventListener("play",()=>{updatePlaybackCursor();if(!playbackFrame)playbackFrame=requestAnimationFrame(animatePlaybackCursor)});
 audioEl.addEventListener("pause",()=>{updatePlaybackCursor();if(playbackFrame)cancelAnimationFrame(playbackFrame);playbackFrame=0});
 audioEl.addEventListener("ended",()=>{chunkPlaybackEnd=null;playbackFocusedSegmentKey="";updatePlaybackCursor()});
 audioEl.addEventListener("error",()=>{if(audioBlob){chunkPlaybackEnd=null;playbackFocusedSegmentKey="";status("音声ファイルを読み込めませんでした");updatePlaybackCursor()}});
-function queueCaretPlayback(){if(audioEl.paused)return;void playCaretChunk()}
-document.addEventListener("selectionchange",()=>{if(document.activeElement===textArea)queueCaretPlayback()});
-textArea.addEventListener("keyup",queueCaretPlayback);
-textArea.addEventListener("click",queueCaretPlayback);
+
 textArea.addEventListener("input",()=>{if(!internalTranscriptUpdate){if(transcriptTypingTimer)clearTimeout(transcriptTypingTimer);transcriptTypingTimer=0;transcriptQueue.length=0;transcriptLogicalLength=textArea.value.length;resetTranscriptPlaybackSegments()}fitTranscriptArea();persistTranscript()});
 $("#dictionaryAdd").addEventListener("click",()=>{const value=$("#dictionaryInput").value.trim();if(!value)return;if(!settings.dictionary.includes(value))settings.dictionary.push(value);$("#dictionaryInput").value="";persistSettings();renderSettingsListsOnce()});
 $("#dictionaryInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("#dictionaryAdd").click()});
