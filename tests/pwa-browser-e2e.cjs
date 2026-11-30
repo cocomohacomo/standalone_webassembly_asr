@@ -124,9 +124,9 @@ async function verifyTranscriptInsertionOrder(page) {
     updatePlaybackAvailability();
     return { top, bottom };
   });
-  if (result.top.value !== "新しい文\\n既存文" ||
-      result.bottom.value !== "既存文\\n追加文" ||
-      result.top.segment.start !== 0 || result.bottom.segment.start !== "既存文\\n".length) {
+  if (result.top.value !== "新しい文\n既存文" ||
+      result.bottom.value !== "既存文\n追加文" ||
+      result.top.segment.start !== 0 || result.bottom.segment.start !== "既存文\n".length) {
     throw new Error("TRANSCRIPT_INSERTION_E2E: wrong order or segment offsets " + JSON.stringify(result));
   }
   console.log("TRANSCRIPT_INSERTION_E2E_SUCCESS");
