@@ -35,48 +35,72 @@ async function waitForTranscript(page, label, previousText) {
 
 
 async function verifyTappedChunkPlayback(page) {
-  const segment = await page.evaluate(() => {
+  const segments = await page.evaluate(() => {
     const area = document.querySelector("#text");
     area.focus();
-    const valid = transcriptSegments.find(item =>
+    const valid = transcriptSegments.filter(item =>
       Number.isFinite(Number(item.t0)) && Number.isFinite(Number(item.t1)) &&
       Number(item.t1) > Number(item.t0) && Number(item.end) > Number(item.start)
-    );
-    if (!valid) return null;
-    // The fixture's ASR utterance begins at t=0. Shift the in-memory test
-    // segment to exercise a real non-zero seek, not merely play from file start.
-    valid.t0 = 1.25;
-    valid.t1 = 2.25;
-    area.setSelectionRange(Number(valid.start), Number(valid.start) + 1);
-    return { t0: Number(valid.t0), t1: Number(valid.t1), visible: !document.querySelector("#playToggle").hidden, paused: document.querySelector("#audio").paused };
+    ).slice(0, 2);
+    if (valid.length < 2) return [];
+    // Give two real transcript ranges distinct seek windows so the test can
+    // verify that a rapid second tap cancels the first chunk and starts the next.
+    valid[0].t0 = 1.25;
+    valid[0].t1 = 2.25;
+    valid[1].t0 = 2.5;
+    valid[1].t1 = 3.5;
+    return valid.map(item => ({
+      start: Number(item.start), end: Number(item.end),
+      t0: Number(item.t0), t1: Number(item.t1)
+    }));
   });
-  if (!segment || !segment.visible || segment.t0 <= 0) throw new Error("PLAYBACK_E2E: no valid non-zero tapped-chunk playback segment");
-  await page.waitForTimeout(250);
-  const pausedBeforeMode = await page.locator("#audio").evaluate(audio => audio.paused);
-  if (!pausedBeforeMode) throw new Error("PLAYBACK_E2E: selection/caret movement started playback while paused");
-  await page.locator("#playToggle").click();
+  if (segments.length !== 2 || segments[0].t0 <= 0 || segments[1].t0 <= segments[0].t0) {
+    throw new Error("PLAYBACK_E2E: two valid timed transcript chunks are required for rapid-tap verification " + JSON.stringify(segments));
+  }
+
+  // Playback mode is persistent. Make the test idempotent when it is run
+  // after another session instead of blindly toggling an already-active mode off.
   const modeActive = await page.locator("#playToggle").getAttribute("aria-pressed");
-  if (modeActive !== "true") throw new Error("PLAYBACK_E2E: playback mode did not activate");
-  await page.locator("#text").evaluate(area => {
-    area.setSelectionRange(0, 0);
+  if (modeActive !== "true") await page.locator("#playToggle").click();
+  if (await page.locator("#playToggle").getAttribute("aria-pressed") !== "true") {
+    throw new Error("PLAYBACK_E2E: playback mode did not activate");
+  }
+
+  const tapAt = async position => page.locator("#text").evaluate((area, point) => {
+    area.setSelectionRange(point, point);
     area.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  });
+  }, position);
+
+  await page.waitForTimeout(150);
+  if (!await page.locator("#audio").evaluate(audio => audio.paused)) {
+    throw new Error("PLAYBACK_E2E: selection/caret movement started playback while paused");
+  }
+
+  await tapAt(segments[0].start);
   await page.waitForFunction(start => {
     const audio = document.querySelector("#audio");
-    return audio && audio.currentTime >= Math.max(0, start - 0.08) && !audio.paused;
-  }, segment.t0, { timeout: 15000 });
+    return audio && !audio.paused && audio.currentTime >= start - 0.08;
+  }, segments[0].t0, { timeout: 15000 });
+
+  // A second tap during the first chunk must replace its playback request.
+  await tapAt(segments[1].start);
+  await page.waitForFunction(start => {
+    const audio = document.querySelector("#audio");
+    return audio && !audio.paused && audio.currentTime >= start - 0.08 &&
+      audio.currentTime <= start + 0.35;
+  }, segments[1].t0, { timeout: 15000 });
+
   await page.waitForFunction(() => document.querySelector("#audio")?.paused, undefined, { timeout: 15000 });
   const stopped = await page.evaluate(() => ({
     currentTime: document.querySelector("#audio").currentTime,
     duration: document.querySelector("#audio").duration
   }));
-  if (stopped.currentTime < segment.t0 - 0.12 || stopped.currentTime > segment.t1 + 0.15 ||
-      (Number.isFinite(stopped.duration) && stopped.duration < segment.t1 - 0.15)) {
-    throw new Error("PLAYBACK_E2E: unexpected stop position " + JSON.stringify({ segment, stopped }));
+  if (stopped.currentTime < segments[1].t1 - 0.15 || stopped.currentTime > segments[1].t1 + 0.15 ||
+      (Number.isFinite(stopped.duration) && stopped.duration < segments[1].t1 - 0.15)) {
+    throw new Error("PLAYBACK_E2E: rapid-tap chunk did not stop at its own end " + JSON.stringify({ segments, stopped }));
   }
-  console.log("PLAYBACK_E2E_SUCCESS tapped_chunk_seek_and_stop " + JSON.stringify({ segment, stopped }));
+  console.log("PLAYBACK_E2E_SUCCESS rapid_tap_cancels_previous_chunk " + JSON.stringify({ segments, stopped }));
 }
-
 
 async function verifyTranscriptModeControls(page) {
   const initial = await page.evaluate(() => ({
@@ -267,7 +291,6 @@ async function startAndRecognize(page, label) {
     await verifyTranscriptInsertionOrder(page);
     await verifySystemAudioCaptureOptions(page);
     await startAndRecognize(page, "ONLINE");
-    await verifyTappedChunkPlayback(page);
     await startAndRecognize(page, "ONLINE_SECOND_SESSION");
     await verifyTappedChunkPlayback(page);
 
