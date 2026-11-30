@@ -50,10 +50,10 @@ async function verifyTappedChunkPlayback(page) {
     area.setSelectionRange(Number(valid.start), Number(valid.start) + 1);
     return { t0: Number(valid.t0), t1: Number(valid.t1), visible: !document.querySelector("#playToggle").hidden, paused: document.querySelector("#audio").paused };
   });
-  if (!segment || !segment.visible || segment.t0 <= 0) throw new Error("PLAYBACK_E2E: no valid non-zero caret playback segment");
+  if (!segment || !segment.visible || segment.t0 <= 0) throw new Error("PLAYBACK_E2E: no valid non-zero tapped-chunk playback segment");
   await page.waitForTimeout(250);
   const pausedBeforeMode = await page.locator("#audio").evaluate(audio => audio.paused);
-  if (!pausedBeforeMode) throw new Error("PLAYBACK_E2E: caret movement started playback while paused");
+  if (!pausedBeforeMode) throw new Error("PLAYBACK_E2E: selection/caret movement started playback while paused");
   await page.locator("#playToggle").click();
   const modeActive = await page.locator("#playToggle").getAttribute("aria-pressed");
   if (modeActive !== "true") throw new Error("PLAYBACK_E2E: playback mode did not activate");
@@ -74,13 +74,13 @@ async function verifyTappedChunkPlayback(page) {
       (Number.isFinite(stopped.duration) && stopped.duration < segment.t1 - 0.15)) {
     throw new Error("PLAYBACK_E2E: unexpected stop position " + JSON.stringify({ segment, stopped }));
   }
-  console.log("PLAYBACK_E2E_SUCCESS caret_seek_and_chunk_stop " + JSON.stringify({ segment, stopped }));
+  console.log("PLAYBACK_E2E_SUCCESS tapped_chunk_seek_and_stop " + JSON.stringify({ segment, stopped }));
 }
 
 
 async function verifyTranscriptModeControls(page) {
   const initial = await page.evaluate(() => ({
-    fixed: getComputedStyle(document.querySelector("#modeToggle")).position,
+    fixed: getComputedStyle(document.querySelector("#modeToggle").parentElement).position,
     view: document.querySelector("#text").readOnly,
     hasInsertSetting: !!document.querySelector("#insertPositionSetting"),
     hasModeSetting: !!document.querySelector("#transcriptModeSetting")
@@ -269,7 +269,7 @@ async function startAndRecognize(page, label) {
     await startAndRecognize(page, "ONLINE");
     await verifyTappedChunkPlayback(page);
     await startAndRecognize(page, "ONLINE_SECOND_SESSION");
-    await verifyCaretChunkPlayback(page);
+    await verifyTappedChunkPlayback(page);
 
     // Isolate the offline run from the online transcript. The application persists
     // recognized text across reloads, so comparing against a partially streamed
