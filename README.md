@@ -87,6 +87,10 @@ The shared-audio source feeds the same mono 16 kHz PCM AudioWorklet and WASM
 Worker protocol as microphone input. Model loading, recognition, transcript
 handling, and local storage remain shared.
 
+## Transcript interaction
+
+The transcript defaults to a read-only view mode so text can be selected on mobile without opening the on-screen keyboard. A compact fixed control below the playback button switches between view and edit modes. While audio is playing, moving the text selection seeks to and plays the corresponding recognized segment; moving the caret while paused never starts playback. Finalized utterances are inserted at the configured top or bottom position, and insertion preserves the current page scroll position. In Settings, select a transcript range, choose a registered speaker, and assign that speaker to every recognized segment intersecting the selection.
+
 **Important platform boundary:** getDisplayMedia support and audio availability
 are controlled by the browser and OS. The browser may return no audio track
 even when audio was requested. Android Chrome/PWA does not provide a supported
