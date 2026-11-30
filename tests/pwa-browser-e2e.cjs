@@ -34,7 +34,7 @@ async function waitForTranscript(page, label, previousText) {
 }
 
 
-async function verifyCaretChunkPlayback(page) {
+async function verifyTappedChunkPlayback(page) {
   const segment = await page.evaluate(() => {
     const area = document.querySelector("#text");
     area.focus();
@@ -144,7 +144,7 @@ async function verifyFloatingPlaybackButton(page) {
     audioBlob = new Blob(["playback-ui-test"], { type: "audio/webm" });
     updatePlaybackAvailability();
     const visibleWithAudio = !button.hidden;
-    const position = getComputedStyle(button).position;
+    const position = getComputedStyle(button.parentElement).position;
     audioBlob = null;
     updatePlaybackAvailability();
     return { visibleWithAudio, position, hiddenWithoutAudio: button.hidden };
@@ -267,7 +267,7 @@ async function startAndRecognize(page, label) {
     await verifyTranscriptInsertionOrder(page);
     await verifySystemAudioCaptureOptions(page);
     await startAndRecognize(page, "ONLINE");
-    await verifyCaretChunkPlayback(page);
+    await verifyTappedChunkPlayback(page);
     await startAndRecognize(page, "ONLINE_SECOND_SESSION");
     await verifyCaretChunkPlayback(page);
 
