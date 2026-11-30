@@ -52,9 +52,15 @@ async function verifyCaretChunkPlayback(page) {
   });
   if (!segment || !segment.visible || segment.t0 <= 0) throw new Error("PLAYBACK_E2E: no valid non-zero caret playback segment");
   await page.waitForTimeout(250);
-  const pausedBeforeButton = await page.locator("#audio").evaluate(audio => audio.paused);
-  if (!pausedBeforeButton) throw new Error("PLAYBACK_E2E: caret movement started playback while paused");
+  const pausedBeforeMode = await page.locator("#audio").evaluate(audio => audio.paused);
+  if (!pausedBeforeMode) throw new Error("PLAYBACK_E2E: caret movement started playback while paused");
   await page.locator("#playToggle").click();
+  const modeActive = await page.locator("#playToggle").getAttribute("aria-pressed");
+  if (modeActive !== "true") throw new Error("PLAYBACK_E2E: playback mode did not activate");
+  await page.locator("#text").evaluate(area => {
+    area.setSelectionRange(0, 0);
+    area.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
   await page.waitForFunction(start => {
     const audio = document.querySelector("#audio");
     return audio && audio.currentTime >= Math.max(0, start - 0.08) && !audio.paused;
