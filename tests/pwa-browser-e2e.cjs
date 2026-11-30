@@ -68,6 +68,53 @@ async function verifyCaretChunkPlayback(page) {
   console.log("PLAYBACK_E2E_SUCCESS caret_seek_and_chunk_stop " + JSON.stringify({ segment, stopped }));
 }
 
+
+async function verifyFloatingPlaybackButton(page) {
+  const result = await page.evaluate(() => {
+    const button = document.querySelector("#playToggle");
+    audioBlob = new Blob(["playback-ui-test"], { type: "audio/webm" });
+    updatePlaybackAvailability();
+    const visibleWithAudio = !button.hidden;
+    const position = getComputedStyle(button).position;
+    audioBlob = null;
+    updatePlaybackAvailability();
+    return { visibleWithAudio, position, hiddenWithoutAudio: button.hidden };
+  });
+  if (!result.visibleWithAudio || result.position !== "fixed" || !result.hiddenWithoutAudio) {
+    throw new Error("PLAYBACK_UI_E2E: floating control invalid " + JSON.stringify(result));
+  }
+  console.log("PLAYBACK_UI_E2E_SUCCESS " + JSON.stringify(result));
+}
+
+async function verifySystemAudioCaptureOptions(page) {
+  const result = await page.evaluate(async () => {
+    const mediaDevices = navigator.mediaDevices;
+    const original = mediaDevices.getDisplayMedia;
+    let requested = null;
+    mediaDevices.getDisplayMedia = async options => {
+      requested = options;
+      const track = () => ({ addEventListener() {}, stop() {} });
+      const audioTrack = track();
+      const videoTrack = track();
+      return { getAudioTracks: () => [audioTrack], getTracks: () => [videoTrack, audioTrack] };
+    };
+    try {
+      const source = new VnnAudioSources.BrowserTabAudioSource();
+      const stream = await source.start();
+      const hasAudioOnlyStream = stream.getAudioTracks().length === 1;
+      await source.stop();
+      return { requested, hasAudioOnlyStream };
+    } finally {
+      mediaDevices.getDisplayMedia = original;
+    }
+  });
+  if (!result.hasAudioOnlyStream || result.requested?.systemAudio !== "include" ||
+      result.requested?.windowAudio !== "system" || result.requested?.audio !== true) {
+    throw new Error("SYSTEM_AUDIO_E2E: system audio was not requested " + JSON.stringify(result));
+  }
+  console.log("SYSTEM_AUDIO_E2E_SUCCESS " + JSON.stringify(result));
+}
+
 async function startAndRecognize(page, label) {
   const previousText = await page.locator("#text").inputValue();
   await page.locator("#recordBtn").click();
@@ -140,6 +187,8 @@ async function startAndRecognize(page, label) {
     await page.goto(root, { waitUntil: "networkidle" });
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload({ waitUntil: "networkidle" });
+    await verifyFloatingPlaybackButton(page);
+    await verifySystemAudioCaptureOptions(page);
     await startAndRecognize(page, "ONLINE");
     await verifyCaretChunkPlayback(page);
     await startAndRecognize(page, "ONLINE_SECOND_SESSION");
