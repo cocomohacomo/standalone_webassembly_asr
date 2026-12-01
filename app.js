@@ -246,7 +246,7 @@ async function ensureAsr(){
   if(!window.Worker||!window.AudioWorkletNode||!window.AudioContext)throw new Error("このブラウザはAudioWorklet/Workerに対応していません");
   asrWorker=new Worker("./web/wasm/asr-worker.js");
   asrWorker.onmessage=workerMessage;
-  asrWorker.onerror=e=>{const detail=e.message||"unknown worker error";if(pendingAsrFlush?.worker===asrWorker)pendingAsrFlush.reject(new Error(detail));status("Workerエラー: "+detail);console.error("ASR_WORKER_ERROR",detail,e.filename||"",e.lineno||0)};
+  asrWorker.onerror=e=>{const failedWorker=asrWorker,detail=e.message||"unknown worker error",error=new Error(detail);asrOperationError=error;if(pendingAsrFlush?.worker===failedWorker)pendingAsrFlush.reject(error);try{failedWorker?.terminate()}catch{}if(asrWorker===failedWorker){asrWorker=null;asrReady=false}status("Workerエラー: "+detail);console.error("ASR_WORKER_ERROR",detail,e.filename||"",e.lineno||0)};
   const ready=new Promise((resolve,reject)=>{
    const timeout=setTimeout(()=>reject(new Error("WASM/モデル初期化がタイムアウトしました")),15*60*1000);
    const cleanup=()=>{clearTimeout(timeout);asrWorker?.removeEventListener("message",listener);asrWorker?.removeEventListener("error",workerError)};
