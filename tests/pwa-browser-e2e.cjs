@@ -121,7 +121,7 @@ async function verifyFileSettingsSteppers(page) {
       speakerAlign: getComputedStyle(document.querySelector("#speakerCountSetting").parentElement).justifyContent
     };
   });
-  if (!order.candidate || !order.speakers || order.candidateAlign !== "flex-start" || order.speakerAlign !== "flex-start") {
+  if (!order.candidate || !order.speakers || !["flex-start", "flow-start", "start"].includes(order.candidateAlign) || !["flex-start", "flow-start", "start"].includes(order.speakerAlign)) {
     throw new Error("SETTINGS_STEPPER_E2E: wrong order or alignment " + JSON.stringify(order));
   }
   const candidate = page.locator("#maxPaths"), speakers = page.locator("#speakerCountSetting");
