@@ -465,7 +465,10 @@ $("#audioFileInput").addEventListener("change",async event=>{
  const isVideo=file.type.startsWith("video/")||(!file.type.startsWith("audio/")&&/\.(mp4|mov|webm|mkv)$/i.test(file.name));
  const video=$("#videoPreview"),audioPreview=$("#fileAudioPreview"),panel=$("#filePreviewPanel");
  if(!isVideo&&!file.type.startsWith("audio/")&&!/\.(mp3|m4a|aac|wav|flac|ogg|opus|webm)$/i.test(file.name)){
-  $("#fileTranscribeBtn").disabled=true;panel.hidden=true;videoFile=null;discardPlaybackAudio();status("対応する音声・動画ファイルを選択してください");return;
+  $("#fileTranscribeBtn").disabled=true;panel.hidden=true;videoFile=null;
+  video.pause();video.removeAttribute("src");video.hidden=true;if(video._vnnUrl){URL.revokeObjectURL(video._vnnUrl);video._vnnUrl=null}
+  audioPreview.pause();audioPreview.removeAttribute("src");audioPreview.load();audioPreview.hidden=true;if(fileAudioUrl){URL.revokeObjectURL(fileAudioUrl);fileAudioUrl=null}
+  discardPlaybackAudio();status("対応する音声・動画ファイルを選択してください");return;
  }
  if(isVideo){
   videoFile=file;discardPlaybackAudio();video.pause();video.hidden=false;video.controls=true;video.classList.add("video-preview");
