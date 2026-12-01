@@ -142,6 +142,45 @@ function enqueueTranscriptUtterance(stamp,speakerLabel,recognizedText,event){
 function setTimer(){timerEl.textContent=fmt(Date.now()-startedAt)}
 function cleanUrl(){if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null}}
 function attachAudioBlob(blob){if(!blob)return;stopChunkPlayback();audioBlob=blob;cleanUrl();audioUrl=URL.createObjectURL(blob);audioEl.preload="none";audioEl.src=audioUrl;audioEl.load();audioEl.classList.add("hide");$("#downloadAudioBtn").disabled=false;updatePlaybackAvailability();}
+let speakerBackfillRunning=false;
+async function reprocessMissingSpeakers(){
+ if(speakerBackfillRunning||!audioBlob||!transcriptSegments.length||!transcriptSegments.some(x=>!x.speaker))return;
+ speakerBackfillRunning=true;
+ let decodeContext=null;
+ try{
+  await ensureAsr();
+  decodeContext=new AudioContext({sampleRate:16000});
+  const decoded=await decodeContext.decodeAudioData(await audioBlob.arrayBuffer());
+  const sourceRate=decoded.sampleRate,sourceLength=decoded.length;
+  const channels=Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i));
+  const targetLength=Math.ceil(sourceLength*16000/sourceRate),mono=new Float32Array(targetLength);
+  for(let i=0;i<targetLength;i++){const p=i*sourceRate/16000,a=Math.floor(p),f=p-a,b=Math.min(sourceLength-1,a+1);let v=0;for(const channel of channels)v+=(channel[a]||0)*(1-f)+(channel[b]||0)*f;mono[i]=v/channels.length}
+  const segments=transcriptSegments.map((seg,index)=>({id:String(index),t0:seg.t0,t1:seg.t1})).filter(x=>Number.isFinite(x.t0)&&Number.isFinite(x.t1)&&x.t1>x.t0);
+  await new Promise((resolve,reject)=>{
+   const worker=asrWorker;let timeout;
+   const cleanup=()=>{clearTimeout(timeout);worker?.removeEventListener("message",listener)};
+   const listener=({data})=>{if(data.type==="speaker-backfill-result"){cleanup();applySpeakerBackfill(data.results||[]);resolve()}else if(data.type==="error"){cleanup();reject(new Error(data.message||"話者再解析に失敗しました"))}};
+   timeout=setTimeout(()=>{cleanup();reject(new Error("話者再解析がタイムアウトしました"))},120000);
+   worker.addEventListener("message",listener);
+   worker.postMessage({type:"speaker-backfill",samples:mono,segments},[mono.buffer]);
+  });
+  status("既存チャンクに話者IDを付与しました");
+ }catch(error){console.error("Speaker-only backfill failed",error);status("話者再解析に失敗: "+error.message)}
+ finally{if(decodeContext)await decodeContext.close().catch(()=>{});speakerBackfillRunning=false}
+}
+function applySpeakerBackfill(results){
+ for(const result of results){
+  const seg=transcriptSegments[Number(result.id)];
+  if(!seg||seg.speaker||!result.speaker)continue;
+  const label="["+result.speaker+"] ",old=seg.labelEnd-seg.labelStart;
+  internalTranscriptUpdate=true;textArea.setRangeText(label,seg.labelStart,seg.labelEnd,"preserve");
+  const delta=label.length-old;seg.labelEnd=seg.labelStart+label.length;seg.start+=delta;seg.end+=delta;seg.speaker=result.speaker;
+  for(const item of transcriptSegments){if(item!==seg&&item.start>=seg.end-delta){item.start+=delta;item.end+=delta;item.labelStart+=delta;item.labelEnd+=delta}}
+  internalTranscriptUpdate=false;
+ }
+ persistTranscript();updatePlaybackAvailability();
+}
+
 function workerMessage({data}){
  if(data.type==="log")return;
  if(data.type==="flushed"){if(pendingAsrFlush?.worker===asrWorker)pendingAsrFlush.resolve();return}
@@ -332,7 +371,7 @@ if("serviceWorker" in navigator&&location.protocol!=="file:"){navigator.serviceW
 $("#settingsBtn").addEventListener("click",openSettings);$("#settingsClose").addEventListener("click",closeSettings);$("#settingsPanel").addEventListener("click",e=>{if(e.target.id==="settingsPanel")closeSettings()});
 $("#saveAudioSetting").addEventListener("change",e=>{settings.saveAudio=e.target.checked;persistSettings();if(!settings.saveAudio){discardPlaybackAudio();clearAudioLocally()}});
 $("#timestampSetting").addEventListener("change",e=>{settings.timestamps=e.target.checked;persistSettings()});
-$("#speakerDisplaySetting").addEventListener("change",e=>{settings.speakerDisplay=e.target.checked;persistSettings()});
+$("#speakerDisplaySetting").addEventListener("change",e=>{settings.speakerDisplay=e.target.checked;persistSettings();if(settings.speakerDisplay)void reprocessMissingSpeakers()});
 $("#insertPositionSetting").addEventListener("change",e=>{settings.insertPosition=e.target.value;persistSettings();status(settings.insertPosition==="top"?"新しい文を上に追加します":"新しい文を下に追加します")});
 $("#transcriptModeSetting").addEventListener("change",e=>{settings.transcriptMode=e.target.value;persistSettings();applyTranscriptMode()});
 ["vadSensitivity","minSilence","maxPaths"].forEach(id=>$("#"+id).addEventListener("change",e=>{settings[id]=id==="maxPaths"?String(Math.max(1,Math.floor(Number(e.target.value)||1))):e.target.value;if(id==="maxPaths")e.target.value=settings[id];settingsDirty=true;persistSettings();status("認識パラメータは次回の録音開始時にエンジンを再初期化して適用します")}));
