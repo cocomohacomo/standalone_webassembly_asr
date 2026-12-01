@@ -78,7 +78,7 @@ function normalizeTranscriptText(value){
 try{const storedTranscript=localStorage.getItem(TRANSCRIPT_KEY)||"";textArea.value=normalizeTranscriptText(storedTranscript);transcriptSegments=JSON.parse(localStorage.getItem("vnnTranscriptSegments")||"[]");if(textArea.value!==storedTranscript){transcriptSegments=[];localStorage.setItem("vnnTranscriptSegments","[]");localStorage.setItem(TRANSCRIPT_KEY,textArea.value)}}catch{transcriptSegments=[]}transcriptLogicalLength=textArea.value.length;fitTranscriptArea();
 async function restoreSavedAudio(){if(!settings.saveAudio)return;try{const blob=await loadAudioLocally();if(!blob)return;attachAudioBlob(blob);status("保存済み音声を準備しました")}catch(error){console.warn("Saved audio restore failed",error)}}
 
-let asrWorker=null,audioContext=null,mediaStream=null,sourceNode=null,workletNode=null,asrReady=false,asrStarting=null,pendingAsrFlush=null;
+let asrWorker=null,audioContext=null,mediaStream=null,sourceNode=null,workletNode=null,asrReady=false,asrStarting=null,pendingAsrFlush=null,pcmWorkletModulePromise=null,videoSourceNode=null;
 const MODEL_READY_KEY="vnnAsrModelReady",MODEL_READY_VALUE="13b4596";
 function hasConfirmedModelSetup(){try{return localStorage.getItem(MODEL_READY_KEY)===MODEL_READY_VALUE}catch{return false}}
 function markModelSetupReady(){try{localStorage.setItem(MODEL_READY_KEY,MODEL_READY_VALUE)}catch(error){console.warn("Model-ready marker persistence failed",error)}}
@@ -134,12 +134,12 @@ function enqueueTranscriptUtterance(stamp,speakerLabel,recognizedText,event){
   if(transcriptQueue.length)flushTranscriptPersistence();
   const next=transcriptSegments.filter(s=>Number.isFinite(s.t0)&&s.t0>t0).sort((a,b)=>a.t0-b.t0)[0];
   insertionPosition=next?next.labelStart:transcriptLogicalLength;
-  const prefix=insertionPosition===transcriptLogicalLength&&insertionPosition>0?"\\n":"",suffix=insertionPosition<transcriptLogicalLength?"\\n":"";
+  const prefix=insertionPosition===transcriptLogicalLength&&insertionPosition>0?"\n":"",suffix=insertionPosition<transcriptLogicalLength?"\n":"";
   content=prefix+stamp+speakerLabel+recognizedText+suffix;labelStart=insertionPosition+prefix.length;
   for(const segment of transcriptSegments)if(segment.labelStart>=insertionPosition){segment.start+=content.length;segment.end+=content.length;segment.labelStart+=content.length;segment.labelEnd+=content.length}
  }else{
   const top=mode==="top";
-  content=top?stamp+speakerLabel+recognizedText+(hasText?"\\n":""):(hasText?"\\n":"")+stamp+speakerLabel+recognizedText;
+  content=top?stamp+speakerLabel+recognizedText+(hasText?"\n":""):(hasText?"\n":"")+stamp+speakerLabel+recognizedText;
   insertionPosition=top?0:transcriptLogicalLength;
   if(top&&hasText)for(const segment of transcriptSegments){segment.start+=content.length;segment.end+=content.length;segment.labelStart+=content.length;segment.labelEnd+=content.length}
   labelStart=top?stamp.length:insertionPosition+(hasText?1:0)+stamp.length;
