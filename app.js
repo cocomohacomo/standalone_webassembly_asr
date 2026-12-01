@@ -54,10 +54,10 @@ function renderSettingsListsOnce(){
  settings.speakers.forEach((name,i)=>{const row=document.createElement("div"),label=document.createElement("span"),remove=document.createElement("button");row.className="list-item";label.textContent="話者"+(i+1)+" (ID "+i+"): "+name;remove.textContent="削除";remove.onclick=()=>{settings.speakers.splice(i,1);persistSettings();renderSettingsListsOnce()};row.append(label,remove);speakerRoot.append(row)});
 }
 let selectedTranscriptRange={start:0,end:0};
-function openSettings(){selectedTranscriptRange={start:textArea.selectionStart??0,end:textArea.selectionEnd??0};$("#audioInputModeSetting").value=settings.audioInputMode||"mic";$("#insertPositionSetting").value=settings.insertPosition||"bottom";$("#transcriptModeSetting").value=settings.transcriptMode||"view";$("#saveAudioSetting").checked=!!settings.saveAudio;$("#timestampSetting").checked=!!settings.timestamps;$("#speakerDisplaySetting").checked=!!settings.speakerDisplay;$("#vadSensitivity").value=settings.vadSensitivity;$("#minSilence").value=settings.minSilence;$("#maxPaths").value=String(Math.max(1,Math.floor(Number(settings.maxPaths)||8)));$("#speakerCountSetting").value=String(Math.max(1,Math.floor(Number(settings.speakerCount)||2)));renderSettingsListsOnce();renderSpeakerProfiles();$("#settingsPanel").classList.add("open")}
+function openSettings(){selectedTranscriptRange={start:textArea.selectionStart??0,end:textArea.selectionEnd??0};$("#audioInputModeSetting").value=settings.audioInputMode||"mic";$("#insertPositionSetting").value=settings.insertPosition||"bottom";$("#transcriptModeSetting").value=settings.transcriptMode||"view";$("#saveAudioSetting").checked=!!settings.saveAudio;$("#timestampSetting").checked=!!settings.timestamps;$("#speakerDisplaySetting").checked=!!settings.speakerDisplay;$("#vadSensitivity").value=settings.vadSensitivity;$("#minSilence").value=settings.minSilence;$("#maxPaths").value=String(Math.max(1,Math.floor(Number(settings.maxPaths)||8)));$("#speakerCountSetting").value=String(Math.max(1,Math.min(20,Math.floor(Number(settings.speakerCount)||2))));$("#maxPaths").value=String(Math.max(1,Math.min(64,Math.floor(Number(settings.maxPaths)||8))));renderSettingsListsOnce();renderSpeakerProfiles();$("#settingsPanel").classList.add("open")}
 function closeSettings(){$("#settingsPanel").classList.remove("open")}
 
-let recorder=null,chunks=[],audioBlob=null,audioUrl=null,videoFile=null,startedAt=0,timerId=null,deferredInstallPrompt=null,recordingFinalizing=false,recordingFinalizationPromise=null,resolveRecordingFinalization=null;
+let recorder=null,chunks=[],audioBlob=null,audioUrl=null,videoFile=null,fileAudioUrl=null,startedAt=0,timerId=null,deferredInstallPrompt=null,recordingFinalizing=false,recordingFinalizationPromise=null,resolveRecordingFinalization=null;
 let activeAudioSource=null,audioInputMode=settings.audioInputMode||"mic";
 let transcriptSegments=[],internalTranscriptUpdate=false,settingsDirty=false;let transcriptLogicalLength=0;const transcriptQueue=[];let transcriptTypingTimer=0;
 function normalizeTranscriptText(value){
@@ -386,11 +386,22 @@ stopBtn.addEventListener("click",async()=>{
  }
 });
 $("#openAudioFromSettings").addEventListener("click",()=>$("#audioFileInput").click());
-$("#videoTranscribeBtn").addEventListener("click",async()=>{
- const video=$("#videoPreview"),button=$("#videoTranscribeBtn");if(!video._vnnUrl||!videoFile){status("先に動画ファイルを選択してください");return}
+$("#fileTranscribeBtn").addEventListener("click",async()=>{
+ const video=$("#videoPreview"),button=$("#fileTranscribeBtn");if(!videoFile&&!audioBlob){status("先に音声・動画ファイルを選択してください");return}
  if(recorder?.state==="recording"||recordingFinalizing||workletNode){status("他の音声処理が終了してから実行してください");return}
  button.disabled=true;$("#openAudioFromSettings").disabled=true;
  try{
+  if(!videoFile){
+   if(!asrReady){if(!hasConfirmedModelSetup()&&!confirm("初回は日本語ASR・VAD・話者識別モデルをダウンロードします。完了後はオフラインで利用できます。続行しますか？"))return;status("認識モデルを準備しています…",true);await ensureAsr()}
+   status("音声ファイルを解析しています…",true);
+   const decodeContext=new AudioContext();let decoded;
+   try{decoded=await decodeContext.decodeAudioData(await audioBlob.arrayBuffer())}finally{}
+   const sourceRate=decoded.sampleRate,sourceLength=decoded.length,targetLength=Math.ceil(sourceLength*16000/sourceRate),mono=new Float32Array(targetLength),channels=Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i));
+   for(let i=0;i<targetLength;i++){const p=i*sourceRate/16000,a=Math.floor(p),f=p-a,b=Math.min(sourceLength-1,a+1);let v=0;for(const channel of channels)v+=(channel[a]||0)*(1-f)+(channel[b]||0)*f;mono[i]=v/channels.length}
+   await decodeContext.close();resetTranscriptPlaybackSegments();const block=16000*8;
+   for(let offset=0;offset<mono.length;offset+=block){const samples=mono.slice(offset,Math.min(mono.length,offset+block));asrWorker.postMessage({type:"audio",samples},[samples.buffer]);status("音声を文字起こし中… "+Math.min(100,Math.round((offset+block)/mono.length*100))+"%",true)}
+   await waitForAsrFlush();status("音声ファイルの文字起こしが完了しました");return;
+  }
   if(!asrReady){
    if(!hasConfirmedModelSetup()&&!confirm("初回は日本語ASR・VAD・話者識別モデルをダウンロードします。完了後はオフラインで利用できます。続行しますか？"))return;
    status("認識モデルを準備しています…",true);await ensureAsr();
@@ -406,12 +417,13 @@ $("#videoTranscribeBtn").addEventListener("click",async()=>{
  }catch(error){console.error("Video transcription failed",error);try{await stopLivePcm()}catch{}status("動画の文字起こしに失敗しました: "+(error.message||"再生エラー"))}
  finally{button.disabled=false;$("#openAudioFromSettings").disabled=false;video.onended=null;video.onerror=null;video.onpause=null}
 });
-$("#speakerCountSetting").addEventListener("change",()=>{const input=$("#speakerCountSetting"),n=Math.max(1,Math.min(20,Math.floor(Number(input.value)||1)));input.value=String(n);settings.speakerCount=n;persistSettings()});
-$("#speakerCountMinus").addEventListener("click",()=>{$("#speakerCountSetting").value=String(Math.max(1,Number($("#speakerCountSetting").value||2)-1));$("#speakerCountSetting").dispatchEvent(new Event("change"))});
-$("#speakerCountPlus").addEventListener("click",()=>{$("#speakerCountSetting").value=String(Math.min(20,Number($("#speakerCountSetting").value||2)+1));$("#speakerCountSetting").dispatchEvent(new Event("change"))});
+function bindStepper(inputId,minusId,plusId,min,max,key){const input=$("#"+inputId);const commit=()=>{const n=Math.max(min,Math.min(max,Math.floor(Number(input.value)||min)));input.value=String(n);settings[key]=String(n);persistSettings()};input.addEventListener("change",commit);$("#"+minusId).addEventListener("click",()=>{input.value=String(Math.max(min,Number(input.value||min)-1));commit()});$("#"+plusId).addEventListener("click",()=>{input.value=String(Math.min(max,Number(input.value||min)+1));commit()})}
+bindStepper("speakerCountSetting","speakerCountMinus","speakerCountPlus",1,20,"speakerCount");
+bindStepper("maxPaths","maxPathsMinus","maxPathsPlus",1,64,"maxPaths");
 
 
-$("#audioFileInput").addEventListener("change",async event=>{const file=event.target.files?.[0];event.target.value="";if(!file)return;if(recorder?.state==="recording"||recordingFinalizing){status("録音の終了処理が完了してからファイルを開いてください");return}if(file.type.startsWith("video/")||/\.(mp4|mov|webm|mkv)$/i.test(file.name)){videoFile=file;const video=$("#videoPreview");if(video._vnnUrl)URL.revokeObjectURL(video._vnnUrl);video._vnnUrl=URL.createObjectURL(file);video.src=video._vnnUrl;video.load();$("#videoTranscribeBtn").disabled=false;status("動画ファイルを選択しました。文字起こしを開始できます");return}if(!file.type.startsWith("audio/")&&!/\.(mp3|m4a|aac|wav|flac|ogg|opus|webm)$/i.test(file.name)){status("対応する音声・動画ファイルを選択してください");return}videoFile=null;$("#videoTranscribeBtn").disabled=true;try{resetTranscriptPlaybackSegments();attachAudioBlob(file);if(settings.saveAudio)await saveAudioLocally(file);status("音声を準備しました。読み込みながらシークできます")}catch(error){console.error("Local audio open failed",error);status("音声ファイルを開けませんでした")}});
+
+$("#audioFileInput").addEventListener("change",async event=>{const file=event.target.files?.[0];event.target.value="";if(!file)return;if(recorder?.state==="recording"||recordingFinalizing){status("録音の終了処理が完了してからファイルを開いてください");return}if(file.type.startsWith("video/")||/\.(mp4|mov|webm|mkv)$/i.test(file.name)){videoFile=file;const video=$("#videoPreview");if(video._vnnUrl)URL.revokeObjectURL(video._vnnUrl);video._vnnUrl=URL.createObjectURL(file);video.src=video._vnnUrl;video.load();$("#videoTranscribeBtn").disabled=false;status("動画ファイルを選択しました。文字起こしを開始できます");return}if(!file.type.startsWith("audio/")&&!/\.(mp3|m4a|aac|wav|flac|ogg|opus|webm)$/i.test(file.name)){status("対応する音声・動画ファイルを選択してください");return}videoFile=null;const video=$("#videoPreview");video.pause();video.hidden=true;video.removeAttribute("src");if(video._vnnUrl){URL.revokeObjectURL(video._vnnUrl);video._vnnUrl=null}const audioPreview=$("#fileAudioPreview");if(fileAudioUrl)URL.revokeObjectURL(fileAudioUrl);fileAudioUrl=URL.createObjectURL(file);audioPreview.src=fileAudioUrl;audioPreview.hidden=false;$("#filePreviewPanel").hidden=false;$("#filePreviewName").textContent=file.name;$("#filePreviewKind").textContent="音声";$("#fileTranscribeBtn").disabled=false;try{resetTranscriptPlaybackSegments();attachAudioBlob(file);if(settings.saveAudio)await saveAudioLocally(file);status("音声ファイルを選択しました。プレビュー下のボタンから文字起こしできます")}catch(error){console.error("Local audio open failed",error);status("音声ファイルを開けませんでした")}});
 $("#downloadAudioBtn").addEventListener("click",()=>{if(!audioBlob)return;const a=document.createElement("a");a.href=audioUrl;a.download="voice-memo-"+new Date().toISOString().replace(/[:.]/g,"-")+".webm";a.click()});
 
 $("#exportBtn").addEventListener("click",()=>{const blob=new Blob([textArea.value],{type:"text/plain;charset=utf-8"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="transcription.txt";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)});
