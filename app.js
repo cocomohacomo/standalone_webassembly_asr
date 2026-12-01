@@ -541,6 +541,8 @@ function downloadShareFile(file){
 }
 $("#shareBtn").addEventListener("click",()=>{
  if(!textArea.value.trim()&&!audioBlob&&!videoFile){status("共有する内容がありません");return}
+ const available={txt:!!textArea.value.trim(),srt:transcriptSegments.some(s=>Number.isFinite(Number(s.t0))&&Number.isFinite(Number(s.t1))&&s.end>s.start),audio:!!audioBlob,video:!!videoFile,other:true};
+ document.querySelectorAll("[data-share-kind]").forEach(input=>{input.disabled=!available[input.dataset.shareKind];if(input.disabled)input.checked=false;input.closest("label").style.opacity=input.disabled?".4":"1"});
  $("#shareDialog").classList.add("open");
 });
 $("#shareCancel").addEventListener("click",()=>$("#shareDialog").classList.remove("open"));
