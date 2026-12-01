@@ -108,6 +108,86 @@ async function verifyTappedChunkPlayback(page) {
   console.log("PLAYBACK_E2E_SUCCESS rapid_tap_cancels_previous_chunk " + JSON.stringify({ segments, stopped }));
 }
 
+async function verifyFileSettingsSteppers(page) {
+  await page.locator("#settingsBtn").click();
+  const order = await page.evaluate(() => {
+    const before = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    return {
+      candidate: before(document.querySelector("#maxPaths"), document.querySelector("#maxPathsMinus")) &&
+        before(document.querySelector("#maxPathsMinus"), document.querySelector("#maxPathsPlus")),
+      speakers: before(document.querySelector("#speakerCountSetting"), document.querySelector("#speakerCountMinus")) &&
+        before(document.querySelector("#speakerCountMinus"), document.querySelector("#speakerCountPlus")),
+      candidateAlign: getComputedStyle(document.querySelector("#maxPathsCounter")).justifyContent,
+      speakerAlign: getComputedStyle(document.querySelector("#speakerCountSetting").parentElement).justifyContent
+    };
+  });
+  if (!order.candidate || !order.speakers || order.candidateAlign !== "flex-start" || order.speakerAlign !== "flex-start") {
+    throw new Error("SETTINGS_STEPPER_E2E: wrong order or alignment " + JSON.stringify(order));
+  }
+  const candidate = page.locator("#maxPaths"), speakers = page.locator("#speakerCountSetting");
+  const beforeCandidate = Number(await candidate.inputValue()), beforeSpeakers = Number(await speakers.inputValue());
+  await page.locator("#maxPathsPlus").click();
+  await page.locator("#speakerCountPlus").click();
+  const increased = { candidate: Number(await candidate.inputValue()), speakers: Number(await speakers.inputValue()) };
+  await page.locator("#maxPathsMinus").click();
+  await page.locator("#speakerCountMinus").click();
+  const persisted = await page.evaluate(() => JSON.parse(localStorage.getItem("vnnSettings") || "{}"));
+  if (increased.candidate !== beforeCandidate + 1 || increased.speakers !== beforeSpeakers + 1 ||
+      Number(await candidate.inputValue()) !== beforeCandidate || Number(await speakers.inputValue()) !== beforeSpeakers ||
+      String(persisted.maxPaths) !== String(beforeCandidate) || Number(persisted.speakerCount) !== beforeSpeakers) {
+    throw new Error("SETTINGS_STEPPER_E2E: values did not increment/decrement/persist " + JSON.stringify({ beforeCandidate, beforeSpeakers, increased, persisted }));
+  }
+  await page.locator("#settingsClose").click();
+  console.log("SETTINGS_STEPPER_E2E_SUCCESS " + JSON.stringify(order));
+}
+
+async function verifyFilePreviewAndTranscription(page) {
+  await page.locator("#audioFileInput").setInputFiles({
+    name: "audio-only.webm", mimeType: "audio/webm", buffer: Buffer.from("mime classification fixture")
+  });
+  const audioKind = await page.evaluate(() => ({
+    kind: document.querySelector("#filePreviewKind")?.textContent,
+    audioHidden: document.querySelector("#fileAudioPreview")?.hidden,
+    videoHidden: document.querySelector("#videoPreview")?.hidden
+  }));
+  if (audioKind.kind !== "音声" || audioKind.audioHidden || !audioKind.videoHidden) {
+    throw new Error("FILE_PREVIEW_E2E: audio/webm was not treated as audio " + JSON.stringify(audioKind));
+  }
+
+  await page.locator("#audioFileInput").setInputFiles({
+    name: "clip.mp4", mimeType: "video/mp4", buffer: Buffer.from("video preview fixture")
+  });
+  const videoKind = await page.evaluate(() => ({
+    kind: document.querySelector("#filePreviewKind")?.textContent,
+    audioHidden: document.querySelector("#fileAudioPreview")?.hidden,
+    videoHidden: document.querySelector("#videoPreview")?.hidden,
+    enabled: !document.querySelector("#fileTranscribeBtn")?.disabled
+  }));
+  if (videoKind.kind !== "動画" || !videoKind.audioHidden || videoKind.videoHidden || !videoKind.enabled) {
+    throw new Error("FILE_PREVIEW_E2E: video preview did not switch cleanly " + JSON.stringify(videoKind));
+  }
+
+  const previousText = await page.locator("#text").inputValue();
+  await page.locator("#audioFileInput").setInputFiles(PWA_TEST_WAV);
+  const selected = await page.evaluate(() => ({
+    kind: document.querySelector("#filePreviewKind")?.textContent,
+    audioHidden: document.querySelector("#fileAudioPreview")?.hidden,
+    videoHidden: document.querySelector("#videoPreview")?.hidden,
+    enabled: !document.querySelector("#fileTranscribeBtn")?.disabled
+  }));
+  if (selected.kind !== "音声" || selected.audioHidden || !selected.videoHidden || !selected.enabled) {
+    throw new Error("FILE_PREVIEW_E2E: audio file selection did not restore audio preview " + JSON.stringify(selected));
+  }
+  await page.locator("#fileTranscribeBtn").click();
+  await waitForTranscript(page, "AUDIO_FILE", previousText);
+  await page.waitForFunction(() =>
+    (document.querySelector("#statusText")?.textContent || "").includes("音声ファイルの文字起こしが完了しました"),
+    undefined, { timeout: 240000 }
+  );
+  await page.waitForFunction(() => !document.querySelector("#fileTranscribeBtn")?.disabled, undefined, { timeout: 30000 });
+  console.log("FILE_TRANSCRIPTION_E2E_SUCCESS");
+}
+
 async function verifyTranscriptModeControls(page) {
   const initial = await page.evaluate(() => ({
     fixed: getComputedStyle(document.querySelector("#modeToggle").parentElement).position,
@@ -367,11 +447,13 @@ async function startAndRecognize(page, label) {
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload({ waitUntil: "networkidle" });
     await verifyFloatingPlaybackButton(page);
+    await verifyFileSettingsSteppers(page);
     await verifyTranscriptModeControls(page);
     await verifyTranscriptInsertionOrder(page);
     await verifySystemAudioCaptureOptions(page);
     await verifySelectableSharing(page);
     await startAndRecognize(page, "ONLINE");
+    await verifyFilePreviewAndTranscription(page);
     await verifyTappedChunkPlayback(page);
     await startAndRecognize(page, "ONLINE_SECOND_SESSION");
 
