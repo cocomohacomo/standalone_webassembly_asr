@@ -151,6 +151,17 @@ async function verifyTranscriptInsertionOrder(page) {
     };
     const top = await run("top", "新しい文");
     const bottom = await run("bottom", "追加文");
+    area.value = "後発話";
+    transcriptLogicalLength = area.value.length;
+    transcriptSegments = [{ t0: 10, t1: 11, start: 0, end: 3, labelStart: 0, labelEnd: 0, speaker: "", speakerName: "" }];
+    transcriptQueue.length = 0;
+    settings.insertPosition = "time";
+    enqueueTranscriptUtterance("", "", "先行文", { t0: 5, t1: 6 });
+    await new Promise(resolve => {
+      const check = () => transcriptQueue.length ? setTimeout(check, 0) : setTimeout(resolve, 0);
+      check();
+    });
+    const time = { value: area.value, earlier: transcriptSegments.find(segment => segment.t0 === 5), later: transcriptSegments.find(segment => segment.t0 === 10) };
     area.value = saved.value;
     transcriptLogicalLength = saved.logicalLength;
     transcriptSegments = saved.segments;
@@ -158,11 +169,13 @@ async function verifyTranscriptInsertionOrder(page) {
     fitTranscriptArea();
     flushTranscriptPersistence();
     updatePlaybackAvailability();
-    return { top, bottom };
+    return { top, bottom, time };
   });
   if (result.top.value !== "新しい文\n既存文" ||
       result.bottom.value !== "既存文\n追加文" ||
-      result.top.segment.start !== 0 || result.bottom.segment.start !== "既存文\n".length) {
+      result.top.segment.start !== 0 || result.bottom.segment.start !== "既存文\n".length ||
+      result.time.value !== "先行文\n後発話" ||
+      result.time.earlier.start !== 0 || result.time.later.start !== "先行文\n".length) {
     throw new Error("TRANSCRIPT_INSERTION_E2E: wrong order or segment offsets " + JSON.stringify(result));
   }
   console.log("TRANSCRIPT_INSERTION_E2E_SUCCESS");
