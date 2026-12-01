@@ -482,7 +482,7 @@ $("#audioFileInput").addEventListener("change",async event=>{
  const video=$("#videoPreview"),audioPreview=$("#fileAudioPreview"),panel=$("#filePreviewPanel");
  if(!isVideo&&!file.type.startsWith("audio/")&&!/\.(mp3|m4a|aac|wav|flac|ogg|opus|webm)$/i.test(file.name)){
   $("#fileTranscribeBtn").disabled=true;panel.hidden=true;videoFile=null;
-  video.pause();video.removeAttribute("src");video.hidden=true;if(video._vnnUrl){URL.revokeObjectURL(video._vnnUrl);video._vnnUrl=null}
+  video.pause();video.removeAttribute("src");video.load();video.hidden=true;if(video._vnnUrl){URL.revokeObjectURL(video._vnnUrl);video._vnnUrl=null}
   audioPreview.pause();audioPreview.removeAttribute("src");audioPreview.load();audioPreview.hidden=true;if(fileAudioUrl){URL.revokeObjectURL(fileAudioUrl);fileAudioUrl=null}
   discardPlaybackAudio();status("対応する音声・動画ファイルを選択してください");return;
  }
@@ -494,7 +494,7 @@ $("#audioFileInput").addEventListener("change",async event=>{
   panel.hidden=false;$("#filePreviewName").textContent=file.name;$("#filePreviewKind").textContent="動画";$("#fileTranscribeBtn").disabled=false;video.load();
   status("動画ファイルを選択しました。プレビュー下のボタンから文字起こしできます");return;
  }
- videoFile=null;video.pause();video.hidden=true;video.removeAttribute("src");
+ videoFile=null;video.pause();video.removeAttribute("src");video.load();video.hidden=true;
  if(video._vnnUrl){URL.revokeObjectURL(video._vnnUrl);video._vnnUrl=null}
  audioPreview.pause();if(fileAudioUrl)URL.revokeObjectURL(fileAudioUrl);fileAudioUrl=URL.createObjectURL(file);
  audioPreview.src=fileAudioUrl;audioPreview.hidden=false;panel.hidden=false;
