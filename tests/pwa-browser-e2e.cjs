@@ -198,6 +198,52 @@ async function verifyFloatingPlaybackButton(page) {
   console.log("PLAYBACK_UI_E2E_SUCCESS " + JSON.stringify(result));
 }
 
+async function verifySelectableSharing(page) {
+  const result = await page.evaluate(async () => {
+    const saved = {
+      text: textArea.value,
+      segments: transcriptSegments,
+      audioBlob,
+      videoFile,
+      share: navigator.share,
+      canShare: navigator.canShare
+    };
+    let captured = null;
+    try {
+      textArea.value = "共有テスト";
+      transcriptSegments = [{ t0: 1.25, t1: 2.5, start: 0, end: 5, labelStart: 0, labelEnd: 0, speaker: "S1", speakerName: "話者1" }];
+      audioBlob = new Blob(["audio"], { type: "audio/webm" });
+      videoFile = new File(["video"], "clip.mp4", { type: "video/mp4" });
+      navigator.canShare = () => true;
+      navigator.share = async payload => { captured = payload; };
+      document.querySelector("#shareBtn").click();
+      const dialogOpen = document.querySelector("#shareDialog").classList.contains("open");
+      for (const input of document.querySelectorAll("[data-share-kind]")) input.checked = true;
+      document.querySelector("#shareConfirm").click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      return {
+        dialogOpen,
+        names: captured?.files?.map(file => file.name) || [],
+        srt: await captured?.files?.find(file => file.name.endsWith(".srt"))?.text()
+      };
+    } finally {
+      document.querySelector("#shareDialog").classList.remove("open");
+      textArea.value = saved.text;
+      transcriptSegments = saved.segments;
+      audioBlob = saved.audioBlob;
+      videoFile = saved.videoFile;
+      navigator.share = saved.share;
+      navigator.canShare = saved.canShare;
+    }
+  });
+  const expected = ["transcription.txt", "transcription.srt", "recording.webm", "clip.mp4", "transcription-data.json"];
+  if (!result.dialogOpen || expected.some(name => !result.names.includes(name)) ||
+      !result.srt?.includes("00:00:01,250 --> 00:00:02,500") || !result.srt.includes("話者1: 共有テスト")) {
+    throw new Error("SHARE_FORMAT_E2E: wrong selection or generated file content " + JSON.stringify(result));
+  }
+  console.log("SHARE_FORMAT_E2E_SUCCESS");
+}
+
 async function verifySystemAudioCaptureOptions(page) {
   const result = await page.evaluate(async () => {
     const mediaDevices = navigator.mediaDevices;
@@ -309,6 +355,7 @@ async function startAndRecognize(page, label) {
     await verifyTranscriptModeControls(page);
     await verifyTranscriptInsertionOrder(page);
     await verifySystemAudioCaptureOptions(page);
+    await verifySelectableSharing(page);
     await startAndRecognize(page, "ONLINE");
     await verifyTappedChunkPlayback(page);
     await startAndRecognize(page, "ONLINE_SECOND_SESSION");
