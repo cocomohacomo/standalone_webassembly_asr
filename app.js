@@ -485,11 +485,12 @@ $("#audioFileInput").addEventListener("change",async event=>{
  $("#filePreviewName").textContent=file.name;$("#filePreviewKind").textContent="音声";$("#fileTranscribeBtn").disabled=false;
  try{resetTranscriptPlaybackSegments();attachAudioBlob(file)}
  catch(error){console.error("Local audio open failed",error);$("#fileTranscribeBtn").disabled=true;status("音声ファイルを開けませんでした");return}
+ let persistenceFailed=false;
  if(settings.saveAudio){
   try{await saveAudioLocally(file)}
-  catch(error){console.warn("Selected audio could not be persisted; in-memory transcription remains available",error);status("音声は開けましたが端末保存に失敗しました。文字起こしは実行できます")}
+  catch(error){persistenceFailed=true;console.warn("Selected audio could not be persisted; in-memory transcription remains available",error);status("音声は開けましたが端末保存に失敗しました。文字起こしは実行できます")}
  }
- if(!$("#fileTranscribeBtn").disabled)status("音声ファイルを選択しました。プレビュー下のボタンから文字起こしできます")
+ if(!persistenceFailed&&!$("#fileTranscribeBtn").disabled)status("音声ファイルを選択しました。プレビュー下のボタンから文字起こしできます")
 });
 $("#downloadAudioBtn").addEventListener("click",()=>{if(!audioBlob)return;const a=document.createElement("a");a.href=audioUrl;a.download="voice-memo-"+new Date().toISOString().replace(/[:.]/g,"-")+".webm";a.click()});
 
