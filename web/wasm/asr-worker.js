@@ -184,6 +184,7 @@ self.onmessage = async ({ data }) => {
         runtime.HEAPF32.set(samples, audioScratchPtr >>> 2);
         const rc = runtime._wasm_asr_push_pcm(audioScratchPtr, samples.length);
         if (rc !== 0) throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
+        if (data.batchId !== undefined) self.postMessage({ type: "audio-batch-processed", batchId: data.batchId });
         break;
       }
       case "speaker-backfill": {
