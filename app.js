@@ -378,6 +378,7 @@ stopBtn.addEventListener("click",async()=>{
   status("停止処理でエラーが発生しました。認識器を再初期化します");
   asrWorker?.terminate();asrWorker=null;asrReady=false;
   if(sessionRecorder.state==="recording")sessionRecorder.stop();
+  try{await recordingFinalizationPromise}catch(finalizeError){console.warn("Recorder finalization wait failed",finalizeError)}
  }finally{
   if(sessionRecorder.state!=="recording"){
    recordingFinalizing=false;recordBtn.textContent="●";recordBtn.disabled=false;stopBtn.disabled=true;
