@@ -155,7 +155,7 @@ function setTimer(){timerEl.textContent=fmt(Date.now()-startedAt)}
 function cleanUrl(){if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null}}
 function attachAudioBlob(blob){if(!blob)return;stopChunkPlayback();audioBlob=blob;cleanUrl();audioUrl=URL.createObjectURL(blob);audioEl.preload="none";audioEl.src=audioUrl;audioEl.load();audioEl.classList.add("hide");$("#downloadAudioBtn").disabled=false;updatePlaybackAvailability()}
 async function decodeAudioFileToMono16k(blob){
- const context=new AudioContext({sampleRate:16000});
+ let context;try{context=new AudioContext({sampleRate:16000})}catch{context=new AudioContext()}
  try{
   const decoded=await context.decodeAudioData(await blob.arrayBuffer());
   const channels=Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i));
