@@ -151,6 +151,17 @@ async function verifyTranscriptInsertionOrder(page) {
     };
     const top = await run("top", "新しい文");
     const bottom = await run("bottom", "追加文");
+    area.value = "後発話";
+    transcriptLogicalLength = area.value.length;
+    transcriptSegments = [{ t0: 10, t1: 11, start: 0, end: 3, labelStart: 0, labelEnd: 0, speaker: "", speakerName: "" }];
+    transcriptQueue.length = 0;
+    settings.insertPosition = "time";
+    enqueueTranscriptUtterance("", "", "先行文", { t0: 5, t1: 6 });
+    await new Promise(resolve => {
+      const check = () => transcriptQueue.length ? setTimeout(check, 0) : setTimeout(resolve, 0);
+      check();
+    });
+    const time = { value: area.value, earlier: transcriptSegments.find(segment => segment.t0 === 5), later: transcriptSegments.find(segment => segment.t0 === 10) };
     area.value = saved.value;
     transcriptLogicalLength = saved.logicalLength;
     transcriptSegments = saved.segments;
@@ -158,11 +169,13 @@ async function verifyTranscriptInsertionOrder(page) {
     fitTranscriptArea();
     flushTranscriptPersistence();
     updatePlaybackAvailability();
-    return { top, bottom };
+    return { top, bottom, time };
   });
   if (result.top.value !== "新しい文\n既存文" ||
       result.bottom.value !== "既存文\n追加文" ||
-      result.top.segment.start !== 0 || result.bottom.segment.start !== "既存文\n".length) {
+      result.top.segment.start !== 0 || result.bottom.segment.start !== "既存文\n".length ||
+      result.time.value !== "先行文\n後発話" ||
+      result.time.earlier.start !== 0 || result.time.later.start !== "先行文\n".length) {
     throw new Error("TRANSCRIPT_INSERTION_E2E: wrong order or segment offsets " + JSON.stringify(result));
   }
   console.log("TRANSCRIPT_INSERTION_E2E_SUCCESS");
@@ -183,6 +196,52 @@ async function verifyFloatingPlaybackButton(page) {
     throw new Error("PLAYBACK_UI_E2E: floating control invalid " + JSON.stringify(result));
   }
   console.log("PLAYBACK_UI_E2E_SUCCESS " + JSON.stringify(result));
+}
+
+async function verifySelectableSharing(page) {
+  const result = await page.evaluate(async () => {
+    const saved = {
+      text: textArea.value,
+      segments: transcriptSegments,
+      audioBlob,
+      videoFile,
+      share: navigator.share,
+      canShare: navigator.canShare
+    };
+    let captured = null;
+    try {
+      textArea.value = "共有テスト";
+      transcriptSegments = [{ t0: 1.25, t1: 2.5, start: 0, end: 5, labelStart: 0, labelEnd: 0, speaker: "S1", speakerName: "話者1" }];
+      audioBlob = new Blob(["audio"], { type: "audio/webm" });
+      videoFile = new File(["video"], "clip.mp4", { type: "video/mp4" });
+      navigator.canShare = () => true;
+      navigator.share = async payload => { captured = payload; };
+      document.querySelector("#shareBtn").click();
+      const dialogOpen = document.querySelector("#shareDialog").classList.contains("open");
+      for (const input of document.querySelectorAll("[data-share-kind]")) input.checked = true;
+      document.querySelector("#shareConfirm").click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      return {
+        dialogOpen,
+        names: captured?.files?.map(file => file.name) || [],
+        srt: await captured?.files?.find(file => file.name.endsWith(".srt"))?.text()
+      };
+    } finally {
+      document.querySelector("#shareDialog").classList.remove("open");
+      textArea.value = saved.text;
+      transcriptSegments = saved.segments;
+      audioBlob = saved.audioBlob;
+      videoFile = saved.videoFile;
+      navigator.share = saved.share;
+      navigator.canShare = saved.canShare;
+    }
+  });
+  const expected = ["transcription.txt", "transcription.srt", "recording.webm", "clip.mp4", "transcription-data.json"];
+  if (!result.dialogOpen || expected.some(name => !result.names.includes(name)) ||
+      !result.srt?.includes("00:00:01,250 --> 00:00:02,500") || !result.srt.includes("話者1: 共有テスト")) {
+    throw new Error("SHARE_FORMAT_E2E: wrong selection or generated file content " + JSON.stringify(result));
+  }
+  console.log("SHARE_FORMAT_E2E_SUCCESS");
 }
 
 async function verifySystemAudioCaptureOptions(page) {
@@ -253,7 +312,13 @@ async function startAndRecognize(page, label) {
     throw new Error(label + ": ASR startup failed: " + state.status + " state=" + JSON.stringify(state));
   }
   await page.waitForTimeout(7000);
-  // The stop control is visually hidden in the compact test viewport; trigger its real DOM handler.
+  // Capture the staged stop/finalization feedback while triggering the real stop handler.
+  await page.evaluate(() => {
+    window.__stopStages = [];
+    const target = document.querySelector("#statusText");
+    window.__stopStatusObserver = new MutationObserver(() => window.__stopStages.push(target?.textContent || ""));
+    window.__stopStatusObserver.observe(target, { subtree: true, childList: true, characterData: true });
+  });
   await page.locator("#stopBtn").evaluate(button => button.click());
   await waitForTranscript(page, label, previousText);
   await page.waitForFunction(() => !document.querySelector("#recordBtn")?.disabled, undefined, { timeout: 30000 });
@@ -263,6 +328,15 @@ async function startAndRecognize(page, label) {
     const segments = JSON.parse(localStorage.getItem("vnnTranscriptSegments") || "[]");
     return segments.length > 0 && segments.every(segment => Number(segment.end) <= textLength);
   }, undefined, { timeout: 30000 });
+  const stopStages = await page.evaluate(() => {
+    window.__stopStatusObserver?.disconnect();
+    return window.__stopStages || [];
+  });
+  if (!stopStages.some(value => value.includes("入力を停止しています")) ||
+      !stopStages.some(value => value.includes("ASRが最後の認識結果を確定しています")) ||
+      !stopStages.some(value => value.includes("音声データを保存しています"))) {
+    throw new Error(label + ": stop progress stages missing: " + JSON.stringify(stopStages));
+  }
 }
 (async () => {
   const browser = await chromium.launch({
@@ -296,6 +370,7 @@ async function startAndRecognize(page, label) {
     await verifyTranscriptModeControls(page);
     await verifyTranscriptInsertionOrder(page);
     await verifySystemAudioCaptureOptions(page);
+    await verifySelectableSharing(page);
     await startAndRecognize(page, "ONLINE");
     await verifyTappedChunkPlayback(page);
     await startAndRecognize(page, "ONLINE_SECOND_SESSION");

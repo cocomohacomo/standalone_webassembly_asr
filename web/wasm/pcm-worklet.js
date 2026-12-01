@@ -8,6 +8,15 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
     this.hasPrevious = false;
     this.block = new Float32Array(1600);
     this.used = 0;
+    this.port.onmessage = ({ data }) => {
+      if (data?.type !== "flush") return;
+      if (this.used > 0) {
+        const tail = this.block.slice(0, this.used);
+        this.used = 0;
+        this.port.postMessage({ type: "pcm", samples: tail }, [tail.buffer]);
+      }
+      this.port.postMessage({ type: "flushed" });
+    };
   }
   process(inputs) {
     const channels = inputs[0];
