@@ -262,7 +262,7 @@ async function ensureAsr(){
 async function connectLivePcmSource(node){
  if(!audioContext)audioContext=new AudioContext({latencyHint:"interactive"});
  if(audioContext.state==="suspended")await audioContext.resume();
- await audioContext.audioWorklet.addModule("./web/wasm/pcm-worklet.js");
+ if(!pcmWorkletModulePromise){pcmWorkletModulePromise=audioContext.audioWorklet.addModule("./web/wasm/pcm-worklet.js").catch(error=>{pcmWorkletModulePromise=null;throw error})}await pcmWorkletModulePromise;
  sourceNode=node;
  workletNode=new AudioWorkletNode(audioContext,"pcm-16k-processor",{numberOfInputs:1,numberOfOutputs:1,channelCount:1});
  workletNode.port.onmessage=({data})=>{if(data.type!=="pcm"||!asrReady)return;const samples=data.samples;if(enrollmentSamples<ENROLLMENT_MAX_SAMPLES){const keep=Math.min(samples.length,ENROLLMENT_MAX_SAMPLES-enrollmentSamples);if(keep>0){enrollmentChunks.push(samples.subarray(0,keep).slice());enrollmentSamples+=keep}}asrWorker.postMessage({type:"audio",samples},[samples.buffer]);};
@@ -288,8 +288,8 @@ function waitForAsrFlush(){
  });
 }
 async function stopLivePcm(){
- try{workletNode?.port.close();workletNode?.disconnect();sourceNode?.disconnect();if(audioContext&&audioContext.state!=="closed")await audioContext.close()}catch(e){console.warn(e)}
- workletNode=null;sourceNode=null;audioContext=null;
+ try{workletNode?.port.close();workletNode?.disconnect();sourceNode?.disconnect();if(audioContext&&audioContext.state==="running")await audioContext.suspend()}catch(e){console.warn(e)}
+ workletNode=null;sourceNode=null;
  if(asrReady)await waitForAsrFlush();
 }
 $("#audioInputModeSetting").addEventListener("change",event=>{if(recorder?.state==="recording"){event.target.value=audioInputMode;status("録音中は入力方式を変更できません");return}audioInputMode=event.target.value;settings.audioInputMode=audioInputMode;persistSettings();status(audioInputMode==="system"?"入力方式: ブラウザタブ・画面/システム音声":"入力方式: マイク")});
@@ -369,7 +369,7 @@ $("#videoFileInput").addEventListener("change",event=>{const file=event.target.f
 $("#videoTranscribeBtn").addEventListener("click",async()=>{
  const video=$("#videoPreview"),button=$("#videoTranscribeBtn");if(!video._vnnUrl){status("先に動画ファイルを選択してください");return}
  if(recorder?.state==="recording"||recordingFinalizing||workletNode){status("他の音声処理が終了してから実行してください");return}
- button.disabled=true;
+ button.disabled=true;$("#openVideoFromSettings").disabled=true;
  try{
   if(!asrReady){
    if(!hasConfirmedModelSetup()&&!confirm("初回は日本語ASR・VAD・話者識別モデルをダウンロードします。完了後はオフラインで利用できます。続行しますか？"))return;
@@ -378,12 +378,14 @@ $("#videoTranscribeBtn").addEventListener("click",async()=>{
   }
   resetTranscriptPlaybackSegments();discardPlaybackAudio();enrollmentChunks=[];enrollmentSamples=0;
   if(!audioContext)audioContext=new AudioContext({latencyHint:"interactive"});
-  video.currentTime=0;const playPromise=video.play();
-  await connectLivePcmSource(audioContext.createMediaElementSource(video));await playPromise;status("動画音声をリアルタイム認識中…",true);
-  await new Promise((resolve,reject)=>{video.onended=resolve;video.onerror=()=>reject(new Error("動画の再生に失敗しました"));video.onpause=()=>{if(video.currentTime>=video.duration)resolve()}});
+  video.currentTime=0;
+  if(!videoSourceNode)videoSourceNode=audioContext.createMediaElementSource(video);
+  await connectLivePcmSource(videoSourceNode);
+  await video.play();status("動画音声をリアルタイム認識中…",true);
+  await new Promise((resolve,reject)=>{video.onended=resolve;video.onerror=()=>reject(new Error("動画の再生に失敗しました"));video.onpause=()=>{if(video.ended||video.currentTime>=video.duration)resolve();else reject(new Error("動画再生が中断されました"))}});
   await stopLivePcm();status("動画の文字起こしが完了しました");
  }catch(error){console.error("Video transcription failed",error);try{await stopLivePcm()}catch{}status("動画の文字起こしに失敗しました: "+(error.message||"再生エラー"))}
- finally{button.disabled=false;video.onended=null;video.onerror=null;video.onpause=null}
+ finally{button.disabled=false;$("#openVideoFromSettings").disabled=false;video.onended=null;video.onerror=null;video.onpause=null}
 });
 $("#speakerCountSetting").addEventListener("change",()=>{const input=$("#speakerCountSetting"),n=Math.max(1,Math.min(20,Math.floor(Number(input.value)||1)));input.value=String(n);settings.speakerCount=n;persistSettings()});
 $("#speakerCountMinus").addEventListener("click",()=>{$("#speakerCountSetting").value=String(Math.max(1,Number($("#speakerCountSetting").value||2)-1));$("#speakerCountSetting").dispatchEvent(new Event("change"))});
