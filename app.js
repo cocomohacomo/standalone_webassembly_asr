@@ -144,7 +144,7 @@ function cleanUrl(){if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null}}
 function attachAudioBlob(blob){if(!blob)return;stopChunkPlayback();audioBlob=blob;cleanUrl();audioUrl=URL.createObjectURL(blob);audioEl.preload="none";audioEl.src=audioUrl;audioEl.load();audioEl.classList.add("hide");$("#downloadAudioBtn").disabled=false;updatePlaybackAvailability();}
 let speakerBackfillRunning=false;
 async function reprocessMissingSpeakers(){
- if(speakerBackfillRunning||!audioBlob||!transcriptSegments.length||!transcriptSegments.some(x=>!x.speaker))return;
+ if(speakerBackfillRunning||!audioBlob||!transcriptSegments.length||transcriptSegments.some(x=>x.speaker))return;
  speakerBackfillRunning=true;
  let decodeContext=null;
  try{
@@ -155,7 +155,7 @@ async function reprocessMissingSpeakers(){
   const channels=Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i));
   const targetLength=Math.ceil(sourceLength*16000/sourceRate),mono=new Float32Array(targetLength);
   for(let i=0;i<targetLength;i++){const p=i*sourceRate/16000,a=Math.floor(p),f=p-a,b=Math.min(sourceLength-1,a+1);let v=0;for(const channel of channels)v+=(channel[a]||0)*(1-f)+(channel[b]||0)*f;mono[i]=v/channels.length}
-  const segments=transcriptSegments.map((seg,index)=>({id:String(index),t0:seg.t0,t1:seg.t1})).filter(x=>Number.isFinite(x.t0)&&Number.isFinite(x.t1)&&x.t1>x.t0);
+  const segments=transcriptSegments.map((seg,index)=>({id:String(index),t0:seg.t0,t1:seg.t1})).filter(x=>Number.isFinite(x.t0)&&Number.isFinite(x.t1)&&x.t1>x.t0).sort((a,b)=>a.t0-b.t0);
   await new Promise((resolve,reject)=>{
    const worker=asrWorker;let timeout;
    const cleanup=()=>{clearTimeout(timeout);worker?.removeEventListener("message",listener)};
