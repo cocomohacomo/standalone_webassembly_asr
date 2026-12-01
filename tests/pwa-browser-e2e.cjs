@@ -312,7 +312,13 @@ async function startAndRecognize(page, label) {
     throw new Error(label + ": ASR startup failed: " + state.status + " state=" + JSON.stringify(state));
   }
   await page.waitForTimeout(7000);
-  // The stop control is visually hidden in the compact test viewport; trigger its real DOM handler.
+  // Capture the staged stop/finalization feedback while triggering the real stop handler.
+  await page.evaluate(() => {
+    window.__stopStages = [];
+    const target = document.querySelector("#statusText");
+    window.__stopStatusObserver = new MutationObserver(() => window.__stopStages.push(target?.textContent || ""));
+    window.__stopStatusObserver.observe(target, { subtree: true, childList: true, characterData: true });
+  });
   await page.locator("#stopBtn").evaluate(button => button.click());
   await waitForTranscript(page, label, previousText);
   await page.waitForFunction(() => !document.querySelector("#recordBtn")?.disabled, undefined, { timeout: 30000 });
@@ -322,6 +328,15 @@ async function startAndRecognize(page, label) {
     const segments = JSON.parse(localStorage.getItem("vnnTranscriptSegments") || "[]");
     return segments.length > 0 && segments.every(segment => Number(segment.end) <= textLength);
   }, undefined, { timeout: 30000 });
+  const stopStages = await page.evaluate(() => {
+    window.__stopStatusObserver?.disconnect();
+    return window.__stopStages || [];
+  });
+  if (!stopStages.some(value => value.includes("入力を停止しています")) ||
+      !stopStages.some(value => value.includes("ASRが最後の認識結果を確定しています")) ||
+      !stopStages.some(value => value.includes("音声データを保存しています"))) {
+    throw new Error(label + ": stop progress stages missing: " + JSON.stringify(stopStages));
+  }
 }
 (async () => {
   const browser = await chromium.launch({
