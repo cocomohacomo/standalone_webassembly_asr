@@ -293,7 +293,7 @@ function waitForAudioBatch(worker,batchId){
   const cleanup=()=>{clearTimeout(timeout);worker.removeEventListener("message",listener);worker.removeEventListener("error",workerError)};
   const listener=({data})=>{
    if(data.type==="audio-batch-processed"&&data.batchId===batchId){cleanup();resolve()}
-   else if(data.type==="error"){cleanup();reject(new Error(data.message||"Audio batch processing failed"))}
+   else if(data.type==="error"){cleanup();if(asrWorker===worker){worker.terminate();asrWorker=null;asrReady=false}reject(new Error(data.message||"Audio batch processing failed"))}
   };
   const workerError=event=>{cleanup();reject(new Error(event.message||"ASR Worker failed during audio batch"))};
   worker.addEventListener("message",listener);worker.addEventListener("error",workerError);
