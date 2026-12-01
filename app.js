@@ -408,10 +408,9 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
  if(recorder?.state==="recording"||recordingFinalizing||workletNode){status("他の音声処理が終了してから実行してください");return}
  button.disabled=true;$("#openAudioFromSettings").disabled=true;
  try{
-  if(!asrReady){
-   if(!hasConfirmedModelSetup()&&!confirm("初回は日本語ASR・VAD・話者識別モデルをダウンロードします。完了後はオフラインで利用できます。続行しますか？"))return;
-   status("認識モデルを準備しています…",true);await ensureAsr();
-  }
+  if(!asrReady&&!hasConfirmedModelSetup()&&!confirm("初回は日本語ASR・VAD・話者識別モデルをダウンロードします。完了後はオフラインで利用できます。続行しますか？"))return;
+  if(!asrReady)status("認識モデルを準備しています…",true);
+  await ensureAsr();
   asrOperationError=null;
   if(!videoFile){
    if(!audioBlob)throw new Error("音声ファイルが選択されていません");
