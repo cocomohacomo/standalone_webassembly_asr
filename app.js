@@ -57,7 +57,7 @@ let selectedTranscriptRange={start:0,end:0};
 function openSettings(){selectedTranscriptRange={start:textArea.selectionStart??0,end:textArea.selectionEnd??0};$("#audioInputModeSetting").value=settings.audioInputMode||"mic";$("#insertPositionSetting").value=settings.insertPosition||"bottom";$("#transcriptModeSetting").value=settings.transcriptMode||"view";$("#saveAudioSetting").checked=!!settings.saveAudio;$("#timestampSetting").checked=!!settings.timestamps;$("#speakerDisplaySetting").checked=!!settings.speakerDisplay;$("#vadSensitivity").value=settings.vadSensitivity;$("#minSilence").value=settings.minSilence;$("#maxPaths").value=String(Math.max(1,Math.floor(Number(settings.maxPaths)||8)));$("#speakerCountSetting").value=String(Math.max(1,Math.floor(Number(settings.speakerCount)||2)));renderSettingsListsOnce();renderSpeakerProfiles();$("#settingsPanel").classList.add("open")}
 function closeSettings(){$("#settingsPanel").classList.remove("open")}
 
-let recorder=null,chunks=[],audioBlob=null,audioUrl=null,startedAt=0,timerId=null,deferredInstallPrompt=null,recordingFinalizing=false;
+let recorder=null,chunks=[],audioBlob=null,audioUrl=null,videoFile=null,startedAt=0,timerId=null,deferredInstallPrompt=null,recordingFinalizing=false,recordingFinalizationPromise=null,resolveRecordingFinalization=null;
 let activeAudioSource=null,audioInputMode=settings.audioInputMode||"mic";
 let transcriptSegments=[],internalTranscriptUpdate=false,settingsDirty=false;let transcriptLogicalLength=0;const transcriptQueue=[];let transcriptTypingTimer=0;
 function normalizeTranscriptText(value){
@@ -324,6 +324,7 @@ recordBtn.addEventListener("click",async()=>{
   resetTranscriptPlaybackSegments();discardPlaybackAudio();
   chunks=[];enrollmentChunks=[];enrollmentSamples=0;
   const sessionRecorder=new MediaRecorder(mediaStream);
+  recordingFinalizationPromise=new Promise(resolve=>{resolveRecordingFinalization=resolve});
   recorder=sessionRecorder;
   sessionRecorder.ondataavailable=e=>{if(settings.saveAudio&&e.data.size)chunks.push(e.data)};
   sessionRecorder.onstop=async()=>{
@@ -340,11 +341,13 @@ recordBtn.addEventListener("click",async()=>{
     }
    }catch(error){console.error("Recording finalization failed",error);status("録音データの確定に失敗しました")}
    finally{
+    status("録音停止: 保存処理を完了しています…",true);
     try{await activeAudioSource?.stop()}catch(error){console.warn("Audio source cleanup failed",error)}
     activeAudioSource=null;mediaStream=null;
     if(recorder===sessionRecorder)recorder=null;
     recordingFinalizing=false;
     status("録音・認識を終了しました");recordBtn.textContent="●";recordBtn.disabled=false;stopBtn.disabled=true;
+    resolveRecordingFinalization?.();resolveRecordingFinalization=null;recordingFinalizationPromise=null;
    }
   };
   sessionRecorder.start(500);startedAt=Date.now();setTimer();timerId=setInterval(setTimer,1000);recordBtn.textContent="■";recordBtn.disabled=false;stopBtn.disabled=false;
@@ -358,17 +361,32 @@ recordBtn.addEventListener("click",async()=>{
  }
 });
 stopBtn.addEventListener("click",async()=>{
- if(recorder?.state==="recording"){
-  stopBtn.disabled=true;
-  recordingFinalizing=true;recordBtn.textContent="…";recordBtn.disabled=true;
-  try{await stopLivePcm()}catch(error){console.error("ASR finalization failed",error);status("最終認識の確定に失敗しました。次回録音時に再初期化します");asrWorker?.terminate();asrWorker=null;asrReady=false}
-  const sessionRecorder=recorder;
-  if(sessionRecorder?.state==="recording")sessionRecorder.stop();
-  clearInterval(timerId);
+ const sessionRecorder=recorder;
+ if(sessionRecorder?.state!=="recording"||recordingFinalizing)return;
+ stopBtn.disabled=true;recordingFinalizing=true;recordBtn.textContent="…";recordBtn.disabled=true;
+ clearInterval(timerId);timerId=null;
+ status("録音停止: 入力を停止しています…",true);
+ try{
+  if(sessionRecorder.state==="recording")sessionRecorder.stop();
+  try{await activeAudioSource?.stop()}catch(error){console.warn("Capture stop failed",error)}
+  activeAudioSource=null;
+  status("録音停止: 最後の音声データを認識しています…",true);
+  await stopLivePcm();
+  status("録音停止: 認識結果を確定しています…",true);
+  await recordingFinalizationPromise;
+ }catch(error){
+  console.error("Recording stop/finalization failed",error);
+  status("停止処理でエラーが発生しました。認識器を再初期化します");
+  asrWorker?.terminate();asrWorker=null;asrReady=false;
+  if(sessionRecorder.state==="recording")sessionRecorder.stop();
+ }finally{
+  if(recorder===sessionRecorder&&sessionRecorder.state!=="recording"){
+   recordingFinalizing=false;recordBtn.textContent="●";recordBtn.disabled=false;stopBtn.disabled=true;
+  }
  }
 });
 $("#openAudioFromSettings").addEventListener("click",()=>$("#audioFileInput").click());
-$("#videoFileInput").addEventListener("change",event=>{const file=event.target.files?.[0];event.target.value="";if(!file)return;const video=$("#videoPreview");if(video._vnnUrl)URL.revokeObjectURL(video._vnnUrl);video._vnnUrl=URL.createObjectURL(file);video.hidden=false;video.src=video._vnnUrl;video.load();$("#videoTranscribeBtn").disabled=false;status("動画を選択しました。動画を文字起こしできます")});
+$("#videoFileInput").addEventListener("change",event=>{const file=event.target.files?.[0];event.target.value="";if(!file)return;videoFile=file;const video=$("#videoPreview");if(video._vnnUrl)URL.revokeObjectURL(video._vnnUrl);video._vnnUrl=URL.createObjectURL(file);video.hidden=false;video.src=video._vnnUrl;video.load();$("#videoTranscribeBtn").disabled=false;status("動画を選択しました。動画を文字起こしできます")});
 $("#videoTranscribeBtn").addEventListener("click",async()=>{
  const video=$("#videoPreview"),button=$("#videoTranscribeBtn");if(!video._vnnUrl){status("先に動画ファイルを選択してください");return}
  if(recorder?.state==="recording"||recordingFinalizing||workletNode){status("他の音声処理が終了してから実行してください");return}
@@ -510,25 +528,38 @@ $("#speakerSave").addEventListener("click",()=>asrWorker?.postMessage({type:"spe
 $("#speakerRelabel").addEventListener("click",()=>asrWorker?.postMessage({type:"speaker-relabel"}));
 $("#speakerAssignBtn").addEventListener("click",()=>{const id=$("#speakerAssignSelect").value;const {start,end}=selectedTranscriptRange;if(!id){status("割当先の話者を選択してください");return}if(start===end){status("閲覧画面で対象の発話テキストを範囲選択してください");return}const targets=transcriptSegments.filter(x=>start<x.end&&end>x.start&&isPlayableSegment(x));if(!targets.length){status("選択範囲に対応する発話区間がありません");return}const profile=speakerProfiles.find(x=>x.id===id);for(const seg of targets)asrWorker?.postMessage({type:"speaker-label",t0:seg.t0,t1:seg.t1,id,name:profile?.name||""});status(targets.length+"件の発話に話者を割り当てています…");closeSettings()});
 $("#speakerInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("#speakerAdd").click()});
-$("#shareBtn").addEventListener("click",async()=>{
- const transcript=textArea.value.trim(),shareTitle="文字起こしアプリ v"+appVersion.textContent;
- if(!transcript&&!audioBlob){status("共有する内容がありません");return}
- const file=audioBlob&&settings.saveAudio&&typeof File==="function"?new File([audioBlob],"recording.webm",{type:audioBlob.type||"audio/webm"}):null;
- const downloadText=()=>{const blob=new Blob([transcript],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="transcription.txt";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
- const downloadAudio=()=>{const url=URL.createObjectURL(audioBlob),link=document.createElement("a");link.href=url;link.download="recording.webm";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
- if(typeof navigator.share==="function"){
-  if(file&&typeof navigator.canShare==="function"&&navigator.canShare({files:[file]})){
-   try{await navigator.share({title:shareTitle,text:transcript||undefined,files:[file]});status("共有しました");return}
-   catch(error){if(error.name==="AbortError")return;console.warn("Audio share failed; falling back",error)}
-  }
-  if(transcript){
-   try{await navigator.share({title:shareTitle,text:transcript});status("テキストを共有しました");return}
-   catch(error){if(error.name==="AbortError")return;console.warn("Text share failed; falling back",error)}
-  }
+function srtTimestamp(seconds){
+ const ms=Math.max(0,Math.round((Number(seconds)||0)*1000)),h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),s=Math.floor(ms%60000/1000),millis=ms%1000;
+ return [String(h).padStart(2,"0"),String(m).padStart(2,"0"),String(s).padStart(2,"0")].join(":")+","+String(millis).padStart(3,"0");
+}
+function buildSrt(){
+ const entries=transcriptSegments.filter(s=>Number.isFinite(Number(s.t0))&&Number.isFinite(Number(s.t1))&&s.end>s.start).sort((a,b)=>a.t0-b.t0);
+ return entries.map((s,i)=>{const text=textArea.value.slice(s.start,s.end).trim();return text?(i+1)+"\n"+srtTimestamp(s.t0)+" --> "+srtTimestamp(Math.max(s.t0,s.t1))+"\n"+(s.speakerName||s.speaker?((s.speakerName||s.speaker)+": "):"")+text:""}).filter(Boolean).join("\n\n");
+}
+function downloadShareFile(file){
+ const url=URL.createObjectURL(file),link=document.createElement("a");link.href=url;link.download=file.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+$("#shareBtn").addEventListener("click",()=>{
+ if(!textArea.value.trim()&&!audioBlob&&!videoFile){status("共有する内容がありません");return}
+ $("#shareDialog").classList.add("open");
+});
+$("#shareCancel").addEventListener("click",()=>$("#shareDialog").classList.remove("open"));
+$("#shareConfirm").addEventListener("click",async()=>{
+ const selected=[...document.querySelectorAll("[data-share-kind]:checked")].map(el=>el.dataset.shareKind);
+ if(!selected.length){status("共有する項目を選択してください");return}
+ const transcript=textArea.value.trim(),files=[];
+ for(const kind of selected){
+  if(kind==="txt"&&transcript)files.push(new File([transcript],"transcription.txt",{type:"text/plain;charset=utf-8"}));
+  if(kind==="srt"){const srt=buildSrt();if(srt)files.push(new File([srt],"transcription.srt",{type:"application/x-subrip;charset=utf-8"}));else status("SRT用のタイムスタンプ付き発話がありません")}
+  if(kind==="audio"&&audioBlob)files.push(new File([audioBlob],"recording."+((audioBlob.type.split("/")[1]||"webm").split(";")[0]),{type:audioBlob.type||"audio/webm"}));
+  if(kind==="video"&&videoFile)files.push(videoFile);
+  if(kind==="other")files.push(new File([JSON.stringify({version:appVersion.textContent,transcript,segments:transcriptSegments,settings:{timestamps:settings.timestamps,speakerDisplay:settings.speakerDisplay}},null,2)],"transcription-data.json",{type:"application/json;charset=utf-8"}));
  }
- if(transcript&&navigator.clipboard&&typeof navigator.clipboard.writeText==="function"){
-  try{await navigator.clipboard.writeText(transcript);status("共有に失敗したためテキストをコピーしました");return}catch(error){console.warn("Clipboard fallback failed",error)}
+ if(!files.length){status("選択した形式のデータがありません");return}
+ $("#shareDialog").classList.remove("open");
+ if(typeof navigator.share==="function"&&typeof navigator.canShare==="function"&&navigator.canShare({files})){
+  try{await navigator.share({title:"文字起こしアプリ v"+appVersion.textContent,files});status("選択したファイルを共有しました");return}
+  catch(error){if(error.name==="AbortError")return;console.warn("Native file sharing failed",error)}
  }
- if(transcript){downloadText();status("共有・コピーが利用できないためテキストを保存しました");return}
- if(audioBlob){downloadAudio();status("共有できないため音声ファイルを保存しました")}
+ files.forEach(downloadShareFile);status("この端末では一括共有できないため、選択したファイルを保存しました");
 });
