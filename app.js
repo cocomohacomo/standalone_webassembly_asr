@@ -169,7 +169,8 @@ async function reprocessMissingSpeakers(){
  finally{if(decodeContext)await decodeContext.close().catch(()=>{});speakerBackfillRunning=false}
 }
 function applySpeakerBackfill(results){
- for(const result of results){
+ const ordered=[...results].sort((a,b)=>{const sa=transcriptSegments[Number(a.id)],sb=transcriptSegments[Number(b.id)];return (sa?.labelStart??0)-(sb?.labelStart??0)});
+ for(const result of ordered){
   const seg=transcriptSegments[Number(result.id)];
   if(!seg||seg.speaker||!result.speaker)continue;
   const label="["+result.speaker+"] ",old=seg.labelEnd-seg.labelStart;
