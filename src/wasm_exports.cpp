@@ -89,7 +89,7 @@ EMSCRIPTEN_KEEPALIVE const char* wasm_asr_speaker_batch_add(const float* samples
   std::string speaker; int32_t best=0;
   for(const auto& piece:pieces) { const int32_t duration=piece.end-piece.start;
     if(!piece.speaker.empty() && duration>best) { best=duration; speaker=piece.speaker; } }
-  g_json="{\\"speaker\\":\\""+speaker+"\\"}"; return g_json.c_str();
+  g_json="{\\\"speaker\\\":\\\""+JsonEscape(speaker)+"\\\"}"; return g_json.c_str();
 }
 EMSCRIPTEN_KEEPALIVE void wasm_asr_speaker_batch_destroy(void){g_speaker_batch.reset();}
 EMSCRIPTEN_KEEPALIVE int wasm_asr_diarization_available(void){return asr_diarization_available();}
