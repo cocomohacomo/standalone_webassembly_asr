@@ -351,7 +351,7 @@ recordBtn.addEventListener("click",async()=>{
   status("開始エラー: "+message);console.error(err);
   try{await activeAudioSource?.stop()}catch(cleanupError){console.warn(cleanupError)}
   activeAudioSource=null;mediaStream=null;recordBtn.textContent="●";recordBtn.disabled=false;stopBtn.disabled=true;
-  try{if(audioContext&&audioContext.state!=="closed")await audioContext.close()}catch{}audioContext=null;
+  try{if(audioContext&&audioContext.state!=="closed")await audioContext.close()}catch{}audioContext=null;pcmWorkletModulePromise=null;videoSourceNode=null;
  }
 });
 stopBtn.addEventListener("click",async()=>{
@@ -381,8 +381,7 @@ $("#videoTranscribeBtn").addEventListener("click",async()=>{
   video.currentTime=0;
   if(!videoSourceNode)videoSourceNode=audioContext.createMediaElementSource(video);
   await connectLivePcmSource(videoSourceNode);
-  await video.play();status("動画音声をリアルタイム認識中…",true);
-  await new Promise((resolve,reject)=>{video.onended=resolve;video.onerror=()=>reject(new Error("動画の再生に失敗しました"));video.onpause=()=>{if(video.ended||video.currentTime>=video.duration)resolve();else reject(new Error("動画再生が中断されました"))}});
+  await new Promise((resolve,reject)=>{video.onended=resolve;video.onerror=()=>reject(new Error("動画の再生に失敗しました"));video.onpause=()=>{if(video.ended||video.currentTime>=video.duration)resolve();else reject(new Error("動画再生が中断されました"))};status("動画音声をリアルタイム認識中…",true);video.play().catch(reject)});
   await stopLivePcm();status("動画の文字起こしが完了しました");
  }catch(error){console.error("Video transcription failed",error);try{await stopLivePcm()}catch{}status("動画の文字起こしに失敗しました: "+(error.message||"再生エラー"))}
  finally{button.disabled=false;$("#openVideoFromSettings").disabled=false;video.onended=null;video.onerror=null;video.onpause=null}
