@@ -2,7 +2,9 @@
 #include <stdint.h>
 #include <string>
 #include <vector>
+#include <memory>
 #include "sherpa_embed_asr/asr_c_api.h"
+#include "sherpa_embed_asr/diarization.hpp"
 
 EM_JS(void, wasm_emit_asr_event,
       (int type, const char* text, const char* speaker, double t0, double t1,
@@ -23,6 +25,7 @@ EM_JS(void, wasm_emit_asr_event,
 
 namespace {
 AsrEngine* g_engine = nullptr;
+std::unique_ptr<sherpa_embed_asr::OnlineSpeakerClusterer> g_speaker_batch;
 std::string g_last_error, g_options_dump, g_json;
 void OnAsrEvent(const AsrEvent* e, void*) {
   if (!e) return;
@@ -65,6 +68,29 @@ EMSCRIPTEN_KEEPALIVE int wasm_asr_push_pcm(const float*s,int32_t n){if(!g_engine
 EMSCRIPTEN_KEEPALIVE int wasm_asr_flush(void){if(!g_engine)return -1;int r=asr_engine_flush(g_engine);if(r){const char*e=EngineError();g_last_error=e?e:"flush failed";}return r;}
 EMSCRIPTEN_KEEPALIVE void wasm_asr_destroy(void){if(g_engine){asr_engine_destroy(g_engine);g_engine=nullptr;}}
 EMSCRIPTEN_KEEPALIVE const char* wasm_asr_last_error(void){return g_engine?EngineError():g_last_error.c_str();}
+EMSCRIPTEN_KEEPALIVE int wasm_asr_speaker_batch_create(const char* embedding_model) {
+  g_speaker_batch.reset();
+  if (!embedding_model || !*embedding_model) { g_last_error="speaker embedding model path is empty"; return -1; }
+  sherpa_embed_asr::DiarizationOptions opt;
+  opt.sample_rate=16000; opt.embedding_model=embedding_model;
+  opt.seg_overlap=false; opt.seg_aizuchi=false; opt.change_detection=false;
+  g_speaker_batch=std::make_unique<sherpa_embed_asr::OnlineSpeakerClusterer>(opt);
+  std::string warning;
+  if (!g_speaker_batch->LoadModels(&warning) || !g_speaker_batch->EmbeddingLoaded()) {
+    g_last_error=warning.empty()?"speaker embedding model unavailable":warning;
+    g_speaker_batch.reset(); return -1;
+  }
+  g_last_error.clear(); return 0;
+}
+EMSCRIPTEN_KEEPALIVE const char* wasm_asr_speaker_batch_add(const float* samples,int32_t n,double t0) {
+  if(!g_speaker_batch || !samples || n<=0) { g_last_error="speaker batch is not initialized or audio is empty"; return "{}"; }
+  auto pieces=g_speaker_batch->LabelSegment(samples,n,t0);
+  std::string speaker; int32_t best=0;
+  for(const auto& piece:pieces) { const int32_t duration=piece.end-piece.start;
+    if(!piece.speaker.empty() && duration>best) { best=duration; speaker=piece.speaker; } }
+  g_json="{\\"speaker\\":\\""+speaker+"\\"}"; return g_json.c_str();
+}
+EMSCRIPTEN_KEEPALIVE void wasm_asr_speaker_batch_destroy(void){g_speaker_batch.reset();}
 EMSCRIPTEN_KEEPALIVE int wasm_asr_diarization_available(void){return asr_diarization_available();}
 EMSCRIPTEN_KEEPALIVE int wasm_asr_voiceprint_available(void){return g_engine?asr_engine_voiceprint_available(g_engine):0;}
 EMSCRIPTEN_KEEPALIVE const char* wasm_asr_speakers_json(void){return g_engine?ReadJson(asr_engine_speakers_json):"[]";}
