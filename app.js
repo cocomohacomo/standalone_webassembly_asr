@@ -372,7 +372,7 @@ stopBtn.addEventListener("click",async()=>{
   activeAudioSource=null;
   status("録音停止: 最後の音声データを認識しています…",true);
   await stopLivePcm();
-  status("録音停止: 認識結果を確定しています…",true);
+  status("録音停止: 音声データを保存しています…",true);
   await recordingFinalizationPromise;
   status("録音・認識を終了しました");
  }catch(error){
@@ -528,7 +528,7 @@ $("#speakerInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("#speaker
 $("#speakerSave").addEventListener("click",()=>asrWorker?.postMessage({type:"speaker-save"}));
 $("#speakerRelabel").addEventListener("click",()=>asrWorker?.postMessage({type:"speaker-relabel"}));
 $("#speakerAssignBtn").addEventListener("click",()=>{const id=$("#speakerAssignSelect").value;const {start,end}=selectedTranscriptRange;if(!id){status("割当先の話者を選択してください");return}if(start===end){status("閲覧画面で対象の発話テキストを範囲選択してください");return}const targets=transcriptSegments.filter(x=>start<x.end&&end>x.start&&isPlayableSegment(x));if(!targets.length){status("選択範囲に対応する発話区間がありません");return}const profile=speakerProfiles.find(x=>x.id===id);for(const seg of targets)asrWorker?.postMessage({type:"speaker-label",t0:seg.t0,t1:seg.t1,id,name:profile?.name||""});status(targets.length+"件の発話に話者を割り当てています…");closeSettings()});
-$("#speakerInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("#speakerAdd").click()});
+
 function srtTimestamp(seconds){
  const ms=Math.max(0,Math.round((Number(seconds)||0)*1000)),h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),s=Math.floor(ms%60000/1000),millis=ms%1000;
  return [String(h).padStart(2,"0"),String(m).padStart(2,"0"),String(s).padStart(2,"0")].join(":")+","+String(millis).padStart(3,"0");
