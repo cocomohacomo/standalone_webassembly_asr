@@ -186,6 +186,31 @@ self.onmessage = async ({ data }) => {
         if (rc !== 0) throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
         break;
       }
+      case "speaker-backfill": {
+        if (!engineReady) throw new Error("ASR engine is not initialized");
+        const samples=data.samples instanceof Float32Array?data.samples:new Float32Array(data.samples);
+        const segments=Array.isArray(data.segments)?data.segments:[];
+        const createPath=cstr("/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx");
+        const createRc=runtime._wasm_asr_speaker_batch_create(createPath);runtime._free(createPath);
+        if(createRc<0)throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
+        const results=[];
+        try {
+          for(const segment of segments) {
+            const start=Math.max(0,Math.floor(Number(segment.t0)*16000)-1920);
+            const end=Math.min(samples.length,Math.ceil(Number(segment.t1)*16000)+1920);
+            if(!(end>start)) { results.push({id:segment.id,speaker:""}); continue; }
+            const clip=samples.subarray(start,end);
+            const ptr=runtime._malloc(clip.length*Float32Array.BYTES_PER_ELEMENT);
+            runtime.HEAPF32.set(clip,ptr>>>2);
+            const resultPtr=runtime._wasm_asr_speaker_batch_add(ptr,clip.length,Number(segment.t0)||0);
+            const result=JSON.parse(jsonFrom(resultPtr));
+            runtime._free(ptr);
+            results.push({id:segment.id,speaker:result.speaker||""});
+          }
+        } finally { runtime._wasm_asr_speaker_batch_destroy(); }
+        self.postMessage({type:"speaker-backfill-result",results});
+        break;
+      }
       case "speaker-profiles": {
         if (!engineReady) throw new Error("ASR engine is not initialized");
         self.postMessage({type:"speaker-profiles",profiles:jsonFrom(runtime._wasm_asr_voiceprint_profiles()),speakers:jsonFrom(runtime._wasm_asr_speakers_json())}); break;
