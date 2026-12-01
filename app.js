@@ -365,7 +365,7 @@ stopBtn.addEventListener("click",async()=>{
  }
 });
 $("#openAudioFromSettings").addEventListener("click",()=>$("#audioFileInput").click());
-$("#videoFileInput").addEventListener("change",event=>{const file=event.target.files?.[0];event.target.value="";if(!file)return;const video=$("#videoPreview");if(video._vnnUrl)URL.revokeObjectURL(video._vnnUrl);video._vnnUrl=URL.createObjectURL(file);video.src=video._vnnUrl;video.load();$("#videoTranscribeBtn").disabled=false;status("動画を選択しました。動画を文字起こしできます")});
+$("#videoFileInput").addEventListener("change",event=>{const file=event.target.files?.[0];event.target.value="";if(!file)return;const video=$("#videoPreview");if(video._vnnUrl)URL.revokeObjectURL(video._vnnUrl);video._vnnUrl=URL.createObjectURL(file);video.hidden=false;video.src=video._vnnUrl;video.load();$("#videoTranscribeBtn").disabled=false;status("動画を選択しました。動画を文字起こしできます")});
 $("#videoTranscribeBtn").addEventListener("click",async()=>{
  const video=$("#videoPreview"),button=$("#videoTranscribeBtn");if(!video._vnnUrl){status("先に動画ファイルを選択してください");return}
  if(recorder?.state==="recording"||recordingFinalizing||workletNode){status("他の音声処理が終了してから実行してください");return}
