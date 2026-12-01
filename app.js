@@ -398,8 +398,8 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
    try{decoded=await decodeContext.decodeAudioData(await audioBlob.arrayBuffer())}catch(error){await decodeContext.close().catch(()=>{});throw error}
    const sourceRate=decoded.sampleRate,sourceLength=decoded.length,targetLength=Math.ceil(sourceLength*16000/sourceRate),mono=new Float32Array(targetLength),channels=Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i));
    for(let i=0;i<targetLength;i++){const p=i*sourceRate/16000,a=Math.floor(p),f=p-a,b=Math.min(sourceLength-1,a+1);let v=0;for(const channel of channels)v+=(channel[a]||0)*(1-f)+(channel[b]||0)*f;mono[i]=v/channels.length}
-   await decodeContext.close();resetTranscriptPlaybackSegments();enrollmentChunks=[];enrollmentSamples=0;const block=16000*8;
-   for(let offset=0;offset<mono.length;offset+=block){const samples=mono.slice(offset,Math.min(mono.length,offset+block));asrWorker.postMessage({type:"audio",samples},[samples.buffer]);status("音声を文字起こし中… "+Math.min(100,Math.round((offset+block)/mono.length*100))+"%",true)}
+   await decodeContext.close();resetTranscriptPlaybackSegments();enrollmentChunks=[];enrollmentSamples=0;const block=1600;
+   for(let offset=0;offset<mono.length;offset+=block){const end=Math.min(mono.length,offset+block),samples=mono.slice(offset,end);asrWorker.postMessage({type:"audio",samples},[samples.buffer]);if(offset===0||end===mono.length||Math.floor(end/block)%10===0)status("音声を文字起こし中… "+Math.min(100,Math.round(end/mono.length*100))+"%",true)}
    await waitForAsrFlush();status("音声ファイルの文字起こしが完了しました");return;
   }
   if(!asrReady){
