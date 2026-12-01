@@ -287,6 +287,19 @@ async function connectLivePcmSource(node){
  workletNode.connect(silentNode);silentNode.connect(audioContext.destination);
 }
 async function startLivePcm(stream){if(!audioContext)audioContext=new AudioContext({latencyHint:"interactive"});await connectLivePcmSource(audioContext.createMediaStreamSource(stream));}
+function waitForAudioBatch(worker,batchId){
+ return new Promise((resolve,reject)=>{
+  let timeout=0;
+  const cleanup=()=>{clearTimeout(timeout);worker.removeEventListener("message",listener);worker.removeEventListener("error",workerError)};
+  const listener=({data})=>{
+   if(data.type==="audio-batch-processed"&&data.batchId===batchId){cleanup();resolve()}
+   else if(data.type==="error"){cleanup();reject(new Error(data.message||"Audio batch processing failed"))}
+  };
+  const workerError=event=>{cleanup();reject(new Error(event.message||"ASR Worker failed during audio batch"))};
+  worker.addEventListener("message",listener);worker.addEventListener("error",workerError);
+  timeout=setTimeout(()=>{cleanup();reject(new Error("音声処理の応答がタイムアウトしました"))},30000);
+ });
+}
 function waitForAsrFlush(){
  if(!asrReady||!asrWorker)return Promise.resolve();
  const worker=asrWorker;
@@ -418,13 +431,16 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
    status("音声ファイルを解析しています…",true);
    const mono=await decodeAudioFileToMono16k(audioBlob);
    resetTranscriptPlaybackSegments();enrollmentChunks=[];enrollmentSamples=0;
-   const block=1600,totalChunks=Math.ceil(mono.length/block);
+   const block=1600,totalChunks=Math.ceil(mono.length/block),worker=asrWorker;
    for(let offset=0,index=0;offset<mono.length;offset+=block,index++){
-    if(!asrReady||!asrWorker)throw new Error("ASR Workerが停止しました");
-    const end=Math.min(mono.length,offset+block),samples=mono.slice(offset,end);
-    asrWorker.postMessage({type:"audio",samples},[samples.buffer]);
-    if(index===0||index%10===9||end===mono.length)status("音声を文字起こし中… "+Math.min(100,Math.round(end/mono.length*100))+"%",true);
-    if(index%10===9&&index+1<totalChunks)await new Promise(resolve=>setTimeout(resolve,0));
+    if(!asrReady||!worker||worker!==asrWorker)throw new Error("ASR Workerが停止しました");
+    if(asrOperationError)throw asrOperationError;
+    const end=Math.min(mono.length,offset+block),samples=mono.slice(offset,end),batchEnd=index%10===9||end===mono.length,batchId=batchEnd?index:undefined;
+    const ack=batchEnd?waitForAudioBatch(worker,batchId):null;
+    try{worker.postMessage({type:"audio",samples,batchId},[samples.buffer])}
+    catch(error){if(ack)await ack.catch(()=>{});throw error}
+    if(index===0||batchEnd)status("音声を文字起こし中… "+Math.min(100,Math.round(end/mono.length*100))+"%",true);
+    if(ack)await ack;
    }
    await waitForAsrFlush();
    if(asrOperationError)throw asrOperationError;
