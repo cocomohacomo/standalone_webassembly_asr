@@ -337,6 +337,7 @@ recordBtn.addEventListener("click",async()=>{
   if(!mediaStream?.getAudioTracks?.().length)throw new Error("音声トラックを取得できませんでした");
   if(navigator.storage?.persist){navigator.storage.persist().then(persisted=>console.info("Persistent storage granted:",persisted)).catch(error=>console.warn("Persistent storage request failed",error))}
   await ensureAsr();
+  asrOperationError=null;
   await startLivePcm(mediaStream);
   resetTranscriptPlaybackSegments();discardPlaybackAudio();
   chunks=[];enrollmentChunks=[];enrollmentSamples=0;
