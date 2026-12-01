@@ -417,7 +417,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
  }catch(error){console.error("Video transcription failed",error);try{await stopLivePcm()}catch{}status("動画の文字起こしに失敗しました: "+(error.message||"再生エラー"))}
  finally{button.disabled=false;$("#openAudioFromSettings").disabled=false;video.onended=null;video.onerror=null;video.onpause=null}
 });
-function bindStepper(inputId,minusId,plusId,min,max,key){const input=$("#"+inputId);const commit=()=>{const n=Math.max(min,Math.min(max,Math.floor(Number(input.value)||min)));input.value=String(n);settings[key]=String(n);persistSettings()};input.addEventListener("change",commit);$("#"+minusId).addEventListener("click",()=>{input.value=String(Math.max(min,Number(input.value||min)-1));commit()});$("#"+plusId).addEventListener("click",()=>{input.value=String(Math.min(max,Number(input.value||min)+1));commit()})}
+function bindStepper(inputId,minusId,plusId,min,max,key){const input=$("#"+inputId);const commit=()=>{const n=Math.max(min,Math.min(max,Math.floor(Number(input.value)||min)));input.value=String(n);settings[key]=String(n);if(key==="maxPaths")settingsDirty=true;persistSettings()};input.addEventListener("change",commit);$("#"+minusId).addEventListener("click",()=>{input.value=String(Math.max(min,Number(input.value||min)-1));commit()});$("#"+plusId).addEventListener("click",()=>{input.value=String(Math.min(max,Number(input.value||min)+1));commit()})}
 bindStepper("speakerCountSetting","speakerCountMinus","speakerCountPlus",1,20,"speakerCount");
 bindStepper("maxPaths","maxPathsMinus","maxPathsPlus",1,64,"maxPaths");
 
