@@ -345,8 +345,6 @@ recordBtn.addEventListener("click",async()=>{
     try{await activeAudioSource?.stop()}catch(error){console.warn("Audio source cleanup failed",error)}
     activeAudioSource=null;mediaStream=null;
     if(recorder===sessionRecorder)recorder=null;
-    recordingFinalizing=false;
-    recordBtn.textContent="●";recordBtn.disabled=false;stopBtn.disabled=true;
     resolveRecordingFinalization?.();resolveRecordingFinalization=null;recordingFinalizationPromise=null;
    }
   };
@@ -381,7 +379,7 @@ stopBtn.addEventListener("click",async()=>{
   asrWorker?.terminate();asrWorker=null;asrReady=false;
   if(sessionRecorder.state==="recording")sessionRecorder.stop();
  }finally{
-  if(recorder===sessionRecorder&&sessionRecorder.state!=="recording"){
+  if(sessionRecorder.state!=="recording"){
    recordingFinalizing=false;recordBtn.textContent="●";recordBtn.disabled=false;stopBtn.disabled=true;
   }
  }
