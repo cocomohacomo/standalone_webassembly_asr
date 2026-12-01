@@ -258,6 +258,7 @@ async function ensureAsr(){
    asrWorker.addEventListener("message",listener);
    asrWorker.addEventListener("error",workerError);
   });
+  asrOperationError=null;
   asrWorker.postMessage({
    type:"init",
    wasmJsUrl:new URL("./web/wasm/dist/sherpa_embed_asr_wasm.js",location.href).toString(),
@@ -266,6 +267,7 @@ async function ensureAsr(){
    vadModelPath:"/models/silero_vad.onnx",
    modelPaths:{tokens:"tokens.txt",encoder:"encoder-epoch-99-avg-1.int8.onnx",decoder:"decoder-epoch-99-avg-1.onnx",joiner:"joiner-epoch-99-avg-1.onnx"},options:"vad_threshold="+settings.vadSensitivity+";vad_min_silence="+settings.minSilence+";max_active_paths="+settings.maxPaths
   });
+  settingsDirty=false;
   await ready;
  })();
  try{await asrStarting}catch(error){
