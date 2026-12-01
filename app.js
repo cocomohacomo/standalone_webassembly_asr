@@ -292,7 +292,7 @@ async function stopLivePcm(){
  if(activeWorklet){await new Promise(resolve=>{let settled=false,timer=0;const finish=()=>{if(settled)return;settled=true;clearTimeout(timer);pendingPcmFlush=null;resolve()};pendingPcmFlush=finish;timer=setTimeout(finish,1200);try{activeWorklet.port.postMessage({type:"flush"})}catch{finish()}})}
  try{activeWorklet?.disconnect();sourceNode?.disconnect()}catch(e){console.warn(e)}
  workletNode=null;sourceNode=null;
- if(asrReady)await waitForAsrFlush();
+ if(asrReady){status("録音停止: ASRが最後の認識結果を確定しています…",true);await waitForAsrFlush()}
  try{activeWorklet?.port.close();if(audioContext&&audioContext.state==="running")await audioContext.suspend()}catch(e){console.warn(e)}
 }
 $("#audioInputModeSetting").addEventListener("change",event=>{if(recorder?.state==="recording"){event.target.value=audioInputMode;status("録音中は入力方式を変更できません");return}audioInputMode=event.target.value;settings.audioInputMode=audioInputMode;persistSettings();status(audioInputMode==="system"?"入力方式: ブラウザタブ・画面/システム音声":"入力方式: マイク")});
@@ -341,12 +341,11 @@ recordBtn.addEventListener("click",async()=>{
     }
    }catch(error){console.error("Recording finalization failed",error);status("録音データの確定に失敗しました")}
    finally{
-    status("録音停止: 保存処理を完了しています…",true);
     try{await activeAudioSource?.stop()}catch(error){console.warn("Audio source cleanup failed",error)}
     activeAudioSource=null;mediaStream=null;
     if(recorder===sessionRecorder)recorder=null;
     recordingFinalizing=false;
-    status("録音・認識を終了しました");recordBtn.textContent="●";recordBtn.disabled=false;stopBtn.disabled=true;
+    recordBtn.textContent="●";recordBtn.disabled=false;stopBtn.disabled=true;
     resolveRecordingFinalization?.();resolveRecordingFinalization=null;recordingFinalizationPromise=null;
    }
   };
@@ -374,6 +373,7 @@ stopBtn.addEventListener("click",async()=>{
   await stopLivePcm();
   status("録音停止: 認識結果を確定しています…",true);
   await recordingFinalizationPromise;
+  status("録音・認識を終了しました");
  }catch(error){
   console.error("Recording stop/finalization failed",error);
   status("停止処理でエラーが発生しました。認識器を再初期化します");
