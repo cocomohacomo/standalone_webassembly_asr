@@ -371,12 +371,15 @@ $("#videoTranscribeBtn").addEventListener("click",async()=>{
  if(recorder?.state==="recording"||recordingFinalizing||workletNode){status("他の音声処理が終了してから実行してください");return}
  button.disabled=true;
  try{
-  if(!asrReady&&!hasConfirmedModelSetup()&&!confirm("初回は日本語ASR・VAD・話者識別モデルをダウンロードします。完了後はオフラインで利用できます。続行しますか？"))return;
-  status("認識モデルを準備しています…",true);await ensureAsr();
+  if(!asrReady){
+   if(!hasConfirmedModelSetup()&&!confirm("初回は日本語ASR・VAD・話者識別モデルをダウンロードします。完了後はオフラインで利用できます。続行しますか？"))return;
+   status("認識モデルを準備しています…",true);await ensureAsr();
+   status("モデル準備完了。動画を文字起こしボタンをもう一度押して開始してください");return;
+  }
   resetTranscriptPlaybackSegments();discardPlaybackAudio();enrollmentChunks=[];enrollmentSamples=0;
   if(!audioContext)audioContext=new AudioContext({latencyHint:"interactive"});
-  await connectLivePcmSource(audioContext.createMediaElementSource(video));
-  video.currentTime=0;await video.play();status("動画音声をリアルタイム認識中…",true);
+  video.currentTime=0;const playPromise=video.play();
+  await connectLivePcmSource(audioContext.createMediaElementSource(video));await playPromise;status("動画音声をリアルタイム認識中…",true);
   await new Promise((resolve,reject)=>{video.onended=resolve;video.onerror=()=>reject(new Error("動画の再生に失敗しました"));video.onpause=()=>{if(video.currentTime>=video.duration)resolve()}});
   await stopLivePcm();status("動画の文字起こしが完了しました");
  }catch(error){console.error("Video transcription failed",error);try{await stopLivePcm()}catch{}status("動画の文字起こしに失敗しました: "+(error.message||"再生エラー"))}
