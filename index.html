@@ -38,11 +38,13 @@ button:disabled{opacity:.4}
 #clearBtn{bottom:calc(116px + env(safe-area-inset-bottom))}
 @media(min-width:700px){main{padding-left:24px;padding-right:24px}}
 .transcript{position:relative;display:block;min-width:0;width:100%}
-#playToggle{position:fixed;top:calc(74px + env(safe-area-inset-top));right:max(12px,calc((100vw - 776px)/2));transform:none;z-index:14;display:grid;place-items:center;width:20px;height:20px;padding:0;border:2px solid #fff;border-radius:50%;background:#171717;color:#fff;font-size:9px;font-weight:700;line-height:1;box-shadow:0 0 0 1px #17171755,0 1px 3px #0002;cursor:pointer;touch-action:manipulation}
-#playToggle:active{transform:scale(1.08)}
-#playToggle[hidden]{display:none!important}
-#modeToggle{position:fixed;top:calc(102px + env(safe-area-inset-top));right:max(12px,calc((100vw - 776px)/2));z-index:14;display:grid;place-items:center;width:28px;height:28px;padding:0;border:2px solid #fff;border-radius:50%;background:#171717;color:#fff;font-size:10px;font-weight:700;line-height:1;box-shadow:0 0 0 1px #17171755,0 1px 3px #0002;cursor:pointer;touch-action:manipulation}
-#modeToggle:active{transform:scale(1.08)}
+.transcript-mode-controls{position:fixed;top:calc(74px + env(safe-area-inset-top));right:max(12px,calc((100vw - 776px)/2));z-index:14;display:flex;align-items:center;gap:7px}
+.transcript-mode-controls button{position:static;display:grid;place-items:center;width:30px;height:30px;min-width:30px;min-height:30px;padding:0;border:1px solid #d8d8d8;border-radius:50%;background:#fff;color:#171717;box-shadow:0 1px 4px #0002;cursor:pointer;touch-action:manipulation}
+.transcript-mode-controls button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.transcript-mode-controls button.is-active{border-color:#171717;background:#171717;color:#fff;box-shadow:0 0 0 2px #17171722,0 1px 4px #0002}
+.transcript-mode-controls button:active{transform:scale(1.06)}
+.transcript-mode-controls button[hidden]{display:none!important}
+.transcript-mode-controls button:disabled{opacity:.35;cursor:default}
 #text[readonly]{caret-color:var(--ink);user-select:text;-webkit-user-select:text}
 #text{overflow-anchor:none}
 #text{padding-right:34px}
@@ -53,7 +55,7 @@ button:disabled{opacity:.4}
 <div class="controls"><button class="btn" id="stopBtn" disabled>停止</button></div>
 <p class="hint" id="audioHint">録音音声はこの端末内で処理します。</p>
 <div id="transcriptionNotice" class="notice">日本語音声認識モデルを初期化します。</div><div id="speechNotice" class="notice hide"></div>
-<div class="transcript"><button id="playToggle" type="button" aria-label="再生・一時停止" hidden>▶</button><button id="modeToggle" type="button" aria-label="編集モードに切替" title="編集モード">編</button><textarea id="text" placeholder="文字起こし結果…" aria-label="文字起こしテキスト"></textarea></div>
+<div class="transcript"><div class="transcript-mode-controls" aria-label="テキスト操作モード"><button id="playToggle" type="button" aria-label="再生モード" aria-pressed="false" hidden></button><button id="modeToggle" type="button" aria-label="編集モードに切替" aria-pressed="false"></button></div><textarea id="text" placeholder="文字起こし結果…" aria-label="文字起こしテキスト"></textarea></div>
 <div class="legacy-actions"><button class="btn" id="exportBtn">TXT保存</button><button class="btn" id="saveBtn">履歴保存</button></div>
 <div class="card" id="history-card"><div id="history"></div></div>
 <input id="audioFileInput" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.webm,.mp4" hidden><audio id="audio" controls preload="metadata" class="hide" style="width:100%"></audio><button id="downloadAudioBtn" disabled>録音を保存</button><button id="clearBtn">クリア</button><button class="btn install" id="installBtn" hidden>アプリをインストール</button><span id="connection">準備中</span>
