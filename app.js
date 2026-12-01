@@ -131,9 +131,10 @@ function enqueueTranscriptUtterance(stamp,speakerLabel,recognizedText,event){
  const mode=settings.insertPosition||"time",hasText=transcriptLogicalLength>0,t0=Number(event.t0)||0;
  let insertionPosition=transcriptLogicalLength,content="",labelStart=0;
  if(mode==="time"){
+  if(transcriptQueue.length)flushTranscriptPersistence();
   const next=transcriptSegments.filter(s=>Number.isFinite(s.t0)&&s.t0>t0).sort((a,b)=>a.t0-b.t0)[0];
   insertionPosition=next?next.labelStart:transcriptLogicalLength;
-  const prefix=insertionPosition>0?"\\n":"",suffix=insertionPosition<transcriptLogicalLength?"\\n":"";
+  const prefix=insertionPosition===transcriptLogicalLength&&insertionPosition>0?"\\n":"",suffix=insertionPosition<transcriptLogicalLength?"\\n":"";
   content=prefix+stamp+speakerLabel+recognizedText+suffix;labelStart=insertionPosition+prefix.length;
   for(const segment of transcriptSegments)if(segment.labelStart>=insertionPosition){segment.start+=content.length;segment.end+=content.length;segment.labelStart+=content.length;segment.labelEnd+=content.length}
  }else{
