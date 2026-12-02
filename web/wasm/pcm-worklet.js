@@ -34,7 +34,12 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
     if (this.failed) return;
     if (this.pending.length >= this.maxPending) {
       this.failed = true;
+      this.pending.length = 0;
+      // Stop accepting new audio, but let already-transferred blocks ACK.
+      // The pending flush completes once those in-flight blocks are released.
+      this.flushRequested = true;
       this.port.postMessage({ type: "overflow" });
+      this.drain();
       return;
     }
     this.pending.push(samples);
