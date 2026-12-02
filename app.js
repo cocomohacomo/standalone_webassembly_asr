@@ -61,15 +61,33 @@ function bindStepper(inputId,minusId,plusId,min,max,key){
 }
 bindStepper("speakerCountSetting","speakerCountMinus","speakerCountPlus",1,20,"speakerCount");
 bindStepper("maxPaths","maxPathsMinus","maxPathsPlus",1,64,"maxPaths");
-function formatDictionaryEntry(item){return [item.word,item.reading||"",item.variants.join("、")].filter((value,index)=>index<2||value).join("　")}
+function formatDictionaryEntry(item){return String(item.word||"")+":"+(item.reading||"")+((item.variants||[]).length?","+[...new Set(item.variants)].join("/"):"")}
 function markDictionaryChanged(){settingsDirty=true;status("辞書の変更は次回の認識開始時に適用されます")}
 function parseDictionaryLine(line){
- const fields=String(line||"").trim().split(/[\s\u3000]+/).filter(Boolean);
- if(fields.length<2)return {error:"単語と読みを入力してください"};
- const [word,reading,...variantFields]=fields;
- if(!word||!reading)return {error:"単語と読みは必須です"};
- const variants=variantFields.join(" ").split(/[、,，]/).map(value=>value.trim()).filter(Boolean);
- return {item:{word,reading,variants:[...new Set(variants)]}};
+ const source=String(line||"").trim();
+ if(!source)return {error:"空の行です"};
+ let word="",reading="",variants=[];
+ if(source.includes(":")){
+  const colon=source.indexOf(":"),tail=source.slice(colon+1),comma=tail.indexOf(",");
+  word=source.slice(0,colon).trim();
+  reading=(comma<0?tail:tail.slice(0,comma)).trim();
+  variants=comma<0?[]:tail.slice(comma+1).split(/[\/、，]/).map(value=>value.trim()).filter(Boolean);
+ }else{
+  const fields=source.split(/[\s\u3000]+/).filter(Boolean);
+  if(fields.length<2)return {error:"用語と読みを入力してください"};
+  [word,reading]=fields;
+  variants=fields.slice(2).join(" ").split(/[\/、,，]/).map(value=>value.trim()).filter(Boolean);
+ }
+ if(!word||!reading)return {error:"用語と読みは必須です（用語:読み）"};
+ if(/[\r\n:,，/]/.test(word)||/[\r\n,，/]/.test(reading))return {error:"用語・読みの中に区切り記号は使用できません"};
+ return {item:{word,reading,variants:[...new Set(variants.filter(value=>value!==word&&value!==reading))]}};
+}
+function normalizeDictionaryInput(input){
+ return String(input||"").split(/\r?\n/).map(line=>{
+  if(!line.trim())return "";
+  const parsed=parseDictionaryLine(line);
+  return parsed.error?line:formatDictionaryEntry(parsed.item);
+ }).join("\n");
 }
 function renderSettingsListsOnce(){
  const root=$("#dictionaryList");if(!root)return;root.innerHTML="";
@@ -834,8 +852,10 @@ for(const media of [audioEl,$("#videoPreview")]){
 }
 
 textArea.addEventListener("input",()=>{if(!internalTranscriptUpdate){if(transcriptTypingTimer)clearTimeout(transcriptTypingTimer);transcriptTypingTimer=0;transcriptQueue.length=0;transcriptLogicalLength=textArea.value.length;resetTranscriptPlaybackSegments()}fitTranscriptArea();persistTranscript()});
+const dictionaryInput=$("#dictionaryEntries");
+dictionaryInput.addEventListener("blur",()=>{dictionaryInput.value=normalizeDictionaryInput(dictionaryInput.value)});
 $("#dictionaryAdd").addEventListener("click",()=>{
- const input=$("#dictionaryEntries"),statusEl=$("#dictionaryImportStatus");
+ const input=dictionaryInput,statusEl=$("#dictionaryImportStatus");
  const lines=input.value.split(/\r?\n/);const accepted=[],errors=[],rejected=[],seen=new Set(settings.dictionary.map(item=>item.word));
  lines.forEach((line,index)=>{
   if(!line.trim())return;
