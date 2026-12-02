@@ -854,26 +854,48 @@ for(const media of [audioEl,$("#videoPreview")]){
 textArea.addEventListener("input",()=>{if(!internalTranscriptUpdate){if(transcriptTypingTimer)clearTimeout(transcriptTypingTimer);transcriptTypingTimer=0;transcriptQueue.length=0;transcriptLogicalLength=textArea.value.length;resetTranscriptPlaybackSegments()}fitTranscriptArea();persistTranscript()});
 const dictionaryInput=$("#dictionaryEntries");
 dictionaryInput.addEventListener("blur",()=>{dictionaryInput.value=normalizeDictionaryInput(dictionaryInput.value)});
-$("#dictionaryAddCorrection").addEventListener("click",()=>{
- const start=Number.isInteger(selectedTranscriptRange.start)?selectedTranscriptRange.start:0;
- const end=Number.isInteger(selectedTranscriptRange.end)?selectedTranscriptRange.end:0;
- const corrected=textArea.value.slice(start,end).trim();
- if(!corrected){$("#dictionaryImportStatus").textContent="先に本文の訂正後の用語を選択してください";return}
- const recognized=prompt("訂正前にASRが認識した表記を入力してください", "");
- if(!recognized||!recognized.trim())return;
- const alias=recognized.trim();
- if(alias===corrected){$("#dictionaryImportStatus").textContent="訂正前と訂正後が同じため追加しませんでした";return}
- let entry=settings.dictionary.find(item=>item.word===corrected);
- if(!entry){
-  const reading=/^[ぁ-ゖァ-ヺー]+$/.test(alias)?alias:corrected;
-  entry={word:corrected,reading,variants:[]};settings.dictionary.push(entry);
+function extractJapaneseNounCandidates(source){
+ if(typeof Intl.Segmenter!=="function")return {error:"このブラウザは日本語の単語分割に対応していません",items:[]};
+ const segmenter=new Intl.Segmenter("ja",{granularity:"word"});
+ const stopwords=new Set(["これ","それ","あれ","ここ","そこ","ため","こと","もの","ところ","よう","さん","今回","場合","以上","以下","こちら","それぞれ","自分","一つ","二つ"]);
+ const counts=new Map();
+ for(const part of segmenter.segment(String(source||""))){
+  const token=part.segment.trim();
+  if(!part.isWordLike||token.length<2||stopwords.has(token))continue;
+  if(!/[一-龯々〆ヵヶァ-ヺー]/u.test(token))continue;
+  if(/^[ァ-ヺー]+$/u.test(token)&&[...token].length<3)continue;
+  if(/^[0-9０-９]+$/u.test(token))continue;
+  if(/^[ぁ-ゖ]+$/u.test(token))continue;
+  counts.set(token,(counts.get(token)||0)+1);
  }
- if(entry.word!==alias&&!entry.variants.includes(alias)){
-  entry.variants.push(alias);persistSettings();markDictionaryChanged();renderSettingsListsOnce();
-  $("#dictionaryImportStatus").textContent="「"+corrected+"」に訂正前の表記「"+alias+"」を揺らぎとして追加しました";
- }else{
-  $("#dictionaryImportStatus").textContent="その表記は既に登録されています";
- }
+ return {items:[...counts].map(([word,count])=>({word,count})).sort((a,b)=>b.count-a.count||a.word.localeCompare(b.word,"ja"))};
+}
+const nounCandidatesRoot=$("#dictionaryNounCandidates");
+$("#dictionaryExtractNouns").addEventListener("click",()=>{
+ const result=extractJapaneseNounCandidates(textArea.value);
+ if(result.error){$("#dictionaryImportStatus").textContent=result.error;return}
+ const existing=new Set(settings.dictionary.map(item=>item.word));
+ const candidates=result.items.filter(item=>!existing.has(item.word));
+ nounCandidatesRoot.hidden=false;nounCandidatesRoot.replaceChildren();
+ if(!candidates.length){nounCandidatesRoot.textContent="新しく登録できる名詞候補はありません";$("#dictionaryImportStatus").textContent="抽出候補 "+result.items.length+" 件、未登録候補 0 件";return}
+ const list=document.createElement("div");list.className="dictionary-noun-list";
+ candidates.forEach((item,index)=>{
+  const label=document.createElement("label");label.className="dictionary-noun-option";
+  const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.checked=true;checkbox.value=item.word;checkbox.id="nounCandidate"+index;
+  const text=document.createElement("span");text.textContent=item.word+"（"+item.count+"回）";
+  label.append(checkbox,text);list.append(label);
+ });
+ const register=document.createElement("button");register.type="button";register.className="dictionary-noun-register";register.textContent="選択した候補を辞書に登録";
+ register.addEventListener("click",()=>{
+  const selected=[...list.querySelectorAll("input:checked")].map(input=>input.value);
+  const known=new Set(settings.dictionary.map(item=>item.word));
+  const added=selected.filter(word=>!known.has(word)).map(word=>({word,reading:"",variants:[]}));
+  if(added.length){settings.dictionary.push(...added);persistSettings();markDictionaryChanged();renderSettingsListsOnce()}
+  $("#dictionaryImportStatus").textContent=added.length+"件を辞書に登録しました。読みは登録済み辞書から編集できます。";
+  nounCandidatesRoot.hidden=true;nounCandidatesRoot.replaceChildren();
+ });
+ nounCandidatesRoot.append(list,register);
+ $("#dictionaryImportStatus").textContent="名詞候補 "+result.items.length+" 件、未登録候補 "+candidates.length+" 件。候補を確認してください。";
 });
 $("#dictionaryAdd").addEventListener("click",()=>{
  const input=dictionaryInput,statusEl=$("#dictionaryImportStatus");
