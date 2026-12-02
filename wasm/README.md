@@ -47,7 +47,8 @@ punctuation weights are not required. The backfill keeps one native
 `OnlineSpeakerClusterer` alive for the whole transcript pass, receives only
 the PCM window for each existing utterance plus 120 ms context, and attaches
 speaker IDs to the existing chunks without rerunning ASR or changing their
-text/timestamps.
+text/timestamps. The settings UI's expected speaker count is passed as
+`DiarizationOptions.expected_speakers` (a clustering prior, not a hard cap).
 
 The AudioWorklet-to-Worker stream is credit-based: at most four PCM blocks are
 in flight and at most fifty are queued. Worker errors acknowledge their
