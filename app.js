@@ -259,14 +259,14 @@ async function reprocessMissingSpeakers(){
    media.addEventListener("loadedmetadata",onReady,{once:true});media.addEventListener("error",onError,{once:true});
   });
   source=audioContext.createMediaElementSource(media);
-  let batchStartAttempted=false,completed=0;
+  let batchStartAttempted=false,completed=0,skipped=0;
   try{
    batchStartAttempted=true;
    await requestSpeakerBackfillControl("speaker-backfill-start","speaker-backfill-started",120000,{expectedSpeakers:Math.max(1,Math.min(20,Math.floor(Number(settings.speakerCount)||2)))});
    for(const segment of targets){
     if(!asrReady||!asrWorker)throw new Error("ASR Workerが停止しました");
     const capture=await captureSpeakerSegmentPcm(media,source,segment);
-    if(!capture)continue;
+    if(!capture){skipped++;continue;}
     const results=await requestSpeakerBackfill(capture.samples,capture.segment);
     applySpeakerBackfill(results);completed++;
     status("話者特徴量を再計算中… "+completed+"/"+targets.length,true);
@@ -274,7 +274,8 @@ async function reprocessMissingSpeakers(){
   }finally{
    if(batchStartAttempted)try{await requestSpeakerBackfillControl("speaker-backfill-end","speaker-backfill-ended")}catch(cleanupError){console.warn("Speaker batch cleanup failed",cleanupError)}
   }
-  status("既存チャンクの話者IDを更新しました（本文・タイムスタンプ維持）");
+  if(!completed)throw new Error("有効なPCM区間を取得できませんでした");
+  status(skipped?("話者IDを一部更新しました（"+completed+"/"+targets.length+"件。"+skipped+"件は音声区間を取得できませんでした）"):"既存チャンクの話者IDを更新しました（本文・タイムスタンプ維持）");
  }catch(error){console.error("Speaker-only streaming backfill failed",error);status("話者再解析に失敗: "+error.message)}
  finally{
   try{media?.pause();media?.removeAttribute("src");media?.load();source?.disconnect()}catch(error){console.warn("Speaker backfill media cleanup failed",error)}
