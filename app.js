@@ -172,8 +172,11 @@ async function captureSpeakerSegmentPcm(media,source,segment){
  const start=Math.max(0,Number(segment.t0)-0.12),end=Math.min(media.duration,Number(segment.t1)+0.12);
  if(!(end>start))return null;
  media.pause();await waitForMediaSeek(media,start);
- const actualStart=media.currentTime,parts=[];
- await connectLivePcmSource(source,samples=>parts.push(samples),media);
+ let firstPcmStart=null;const parts=[];
+ await connectLivePcmSource(source,samples=>{
+  if(firstPcmStart===null)firstPcmStart=Math.max(0,media.currentTime-samples.length/16000);
+  parts.push(samples);
+ },media);
  try{
   await new Promise((resolve,reject)=>{
    let settled=false;
@@ -194,7 +197,8 @@ async function captureSpeakerSegmentPcm(media,source,segment){
  if(!total)return null;
  const samples=new Float32Array(total);let offset=0;
  for(const part of parts){samples.set(part,offset);offset+=part.length}
- return {samples,segment:{id:segment.id,t0:actualStart,t1:actualStart+total/16000}};
+ const captureStart=firstPcmStart??Math.max(0,media.currentTime-total/16000);
+ return {samples,segment:{id:segment.id,t0:captureStart,t1:captureStart+total/16000}};
 }
 function requestSpeakerBackfillControl(type,expectedType,timeoutMs=30000,payload={}){
  const worker=asrWorker,requestId=speakerBackfillRequestId++;
@@ -231,11 +235,15 @@ function requestSpeakerBackfill(samples,segment){
   catch(error){cleanup();reject(error)}
  });
 }
+function getSpeakerBackfillTargets(){
+ return transcriptSegments.map((seg,index)=>({id:String(index),t0:Number(seg.t0),t1:Number(seg.t1)}))
+  .filter(item=>!transcriptSegments[Number(item.id)]?.speaker&&Number.isFinite(item.t0)&&Number.isFinite(item.t1)&&item.t1>item.t0)
+  .sort((a,b)=>a.t0-b.t0||a.t1-b.t1||Number(a.id)-Number(b.id));
+}
 async function reprocessMissingSpeakers(){
  if(speakerBackfillRunning||!audioBlob||!audioUrl||!transcriptSegments.length)return;
  if(activeAudioSource||recorder?.state==="recording"||recordingFinalizing||fileTranscriptionRunning||workletNode){status("録音・ファイル解析中は話者再解析を開始できません。処理終了後に設定を切り替えてください");return;}
- const targets=transcriptSegments.map((seg,index)=>({id:String(index),t0:Number(seg.t0),t1:Number(seg.t1)}))
-  .filter(item=>!transcriptSegments[Number(item.id)]?.speaker&&Number.isFinite(item.t0)&&Number.isFinite(item.t1)&&item.t1>item.t0);
+ const targets=getSpeakerBackfillTargets();
  if(!targets.length)return;
  speakerBackfillRunning=true;
  let media=null,source=null,resumePromise=null;
