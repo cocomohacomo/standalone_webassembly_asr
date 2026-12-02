@@ -130,13 +130,19 @@ async function verifyFileSettingsSteppers(page) {
   const candidate = page.locator("#maxPaths"), speakers = page.locator("#speakerCountSetting");
   const beforeCandidate = Number(await candidate.inputValue()), beforeSpeakers = Number(await speakers.inputValue());
   await page.locator("#maxPathsPlus").click();
+  await page.locator("#settingsBack").click();
+  await page.locator('[data-settings-category="speakers"]').click();
   await page.locator("#speakerCountPlus").click();
   const increased = await page.evaluate(() => ({
     candidate: Number(document.querySelector("#maxPaths").value),
     speakers: Number(document.querySelector("#speakerCountSetting").value),
     speakerSetting: Number(settings.speakerCount)
   }));
+  await page.locator("#settingsBack").click();
+  await page.locator('[data-settings-category="recognition"]').click();
   await page.locator("#maxPathsMinus").click();
+  await page.locator("#settingsBack").click();
+  await page.locator('[data-settings-category="speakers"]').click();
   await page.locator("#speakerCountMinus").click();
   const persisted = await page.evaluate(() => ({
     ...JSON.parse(localStorage.getItem("vnnSettings") || "{}"),
