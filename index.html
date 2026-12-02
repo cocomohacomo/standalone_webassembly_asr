@@ -350,6 +350,45 @@ button:disabled{opacity:.4}
  .settings-sheet button:hover{filter:brightness(.97)}
 }
 
+
+/* Mobile polish: consistent full-width actions and controlled wrapping. */
+.dictionary-help{display:grid;gap:6px;margin:0 0 12px;color:#666;font-size:12px;line-height:1.55}
+.dictionary-help p{margin:0}
+.dictionary-help ul{display:grid;gap:3px;margin:0;padding-left:1.35em}
+.dictionary-help li{padding-left:2px;overflow-wrap:anywhere}
+.dictionary-help code{font-size:12px}
+.dictionary-example{padding:8px 10px;border:1px solid #ececec;border-radius:9px;background:#fafafa;color:#222;font-size:13px;overflow-wrap:anywhere}
+.dictionary-correction{display:grid;gap:9px;margin-top:12px;padding:12px;border:1px solid #e9e9e9;border-radius:12px;background:#fafafa}
+.dictionary-correction-help{margin:0;color:#666;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.dictionary-form #dictionaryAdd,.dictionary-correction #dictionaryAddCorrection{
+ display:block;width:100%;min-height:46px;padding:11px 14px;border:1px solid #111;border-radius:10px;
+ background:#111;color:#fff;font:inherit;font-size:14px;font-weight:600;line-height:1.4;text-align:center;
+ white-space:normal;overflow-wrap:anywhere;touch-action:manipulation
+}
+.dictionary-correction #dictionaryAddCorrection{background:#fff;color:#222;border-color:#d8d8d8}
+.dictionary-form #dictionaryAdd:active{background:#333}
+.dictionary-correction #dictionaryAddCorrection:active{background:#eee}
+.setting-field .inline-add{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;width:100%;gap:8px}
+.setting-field .inline-add>input,.setting-field .inline-add>select{width:100%;min-width:0;max-width:100%}
+.setting-field .inline-add>button{min-width:88px;max-width:100%;padding:9px 12px;white-space:normal;line-height:1.35}
+.setting-field:has(#speakerSave) .inline-add{grid-template-columns:repeat(2,minmax(0,1fr))}
+.setting-field:has(#speakerSave) .inline-add>button{width:100%;min-width:0}
+#speakerList .list-item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:7px}
+#speakerList .list-item>span{min-width:0;overflow-wrap:anywhere;line-height:1.45}
+#speakerList .list-item>button{min-width:0;padding:8px 10px;white-space:normal;line-height:1.3}
+@media(max-width:360px){
+ .settings-sheet{padding-left:14px;padding-right:14px}
+ .dictionary-correction{padding:10px}
+ .setting-field .inline-add{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+ .setting-field .inline-add>button{min-width:80px;padding-inline:9px;font-size:13px}
+ #speakerList .list-item{grid-template-columns:minmax(0,1fr) repeat(2,auto);gap:5px}
+ #speakerList .list-item>button{padding:7px 8px;font-size:12px}
+}
+@media(max-width:340px){
+ .setting-field:has(#speakerAssignSelect) .inline-add{grid-template-columns:minmax(0,1fr)}
+ .setting-field:has(#speakerAssignSelect) .inline-add>button{width:100%}
+}
+
 </style></head>
 <body><main>
 <header><div class="header-brand"><span class="header-title">文字起こしアプリ v<span id="appVersion">…</span></span><span id="statusText" class="header-status" aria-live="polite"><span class="status-track">録音待機中</span></span></div><div class="header-actions"><button id="shareBtn" type="button" aria-label="共有" title="共有"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4M8.7 13.3l6.6 4.4"/></svg></button><button id="settingsBtn" type="button" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.7 2.8h4.6l.5 2.1a7.5 7.5 0 0 1 1.7 1l2-.7 2.3 4-1.6 1.4a7.7 7.7 0 0 1 0 2l1.6 1.4-2.3 4-2-.7a7.5 7.5 0 0 1-1.7 1l-.5 2.1H9.7l-.5-2.1a7.5 7.5 0 0 1-1.7-1l-2 .7-2.3-4 1.6-1.4a7.7 7.7 0 0 1 0-2L3.2 9.2l2.3-4 2 .7a7.5 7.5 0 0 1 1.7-1l.5-2.1Z"/><circle cx="12" cy="12" r="3.1"/></svg></button></div></header>
@@ -405,8 +444,17 @@ button:disabled{opacity:.4}
 </section>
 <section id="settingsCategory-dictionary" class="settings-view settings-detail" data-settings-view="dictionary" hidden>
 <div class="settings-group"><h3>辞書を一括登録</h3>
-<p class="setting-tip">1行に1用語を登録します。形式：用語:読み,揺らぎ1/揺らぎ2。例：檸檬:れもん,レモン/Lemon。入力欄からフォーカスを外すと、旧形式「檸檬　れもん　レモン、Lemon」も新形式へ自動変換します。: は用語と読み、, は読みと揺らぎ、/ は複数の揺らぎの区切りです。本文を訂正した表記も、確認して辞書の揺らぎ候補に追加できるようにします。辞書変更は次回の認識開始時に反映されます。</p>
-<div class="dictionary-form"><textarea id="dictionaryEntries" rows="5" placeholder="檸檬:れもん,レモン/Lemon&#10;珈琲:こーひー,コーヒー/Coffee" aria-label="辞書エントリ。1行に1件"></textarea><button id="dictionaryAdd" type="button">入力行を一括登録</button></div><div class="dictionary-correction"><p class="setting-tip">本文を編集モードで訂正し、訂正した用語を選択してから追加します。訂正前の認識結果を入力すると、その表記を揺らぎとして登録できます。</p><button id="dictionaryAddCorrection" type="button">選択した本文訂正を揺らぎに追加</button></div>
+<div class="dictionary-help">
+<p>1行に1用語を登録します。</p>
+<p class="dictionary-example">檸檬:れもん,レモン/Lemon</p>
+<ul><li><code>:</code> 用語と読みを区切る</li><li><code>,</code> 読みと揺らぎを区切る</li><li><code>/</code> 複数の揺らぎを区切る</li></ul>
+<p>旧形式も入力後に自動変換します。辞書の変更は次回の認識開始時に反映されます。</p>
+</div>
+<div class="dictionary-form"><textarea id="dictionaryEntries" rows="5" placeholder="檸檬:れもん,レモン/Lemon&#10;珈琲:こーひー,コーヒー/Coffee" aria-label="辞書エントリ。1行に1件"></textarea><button id="dictionaryAdd" type="button">入力行を一括登録</button></div>
+<div class="dictionary-correction">
+<p class="dictionary-correction-help">本文を編集モードで訂正し、訂正後の用語を選択してから追加します。訂正前の認識表記を入力すると、揺らぎとして登録できます。</p>
+<button id="dictionaryAddCorrection" type="button">選択した本文訂正を揺らぎに追加</button>
+</div>
 <div id="dictionaryImportStatus" class="setting-tip" role="status" aria-live="polite"></div></div>
 <div class="settings-group"><h3>登録済み辞書</h3><div id="dictionaryList"></div></div>
 </section>
