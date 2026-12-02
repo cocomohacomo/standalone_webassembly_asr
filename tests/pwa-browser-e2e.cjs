@@ -178,7 +178,7 @@ async function verifyResponsiveSettingsLayout(page) {
           await page.locator("#settingsBack").click();
         }
       } else {
-        await page.locator("#settingsBack").click().catch(() => {});
+        if (await page.locator("#settingsBack").isVisible()) await page.locator("#settingsBack").click();
         await page.locator('[data-settings-category="' + category + '"]').click();
       }
       const result = await page.evaluate(() => {
@@ -215,7 +215,7 @@ async function verifyResponsiveSettingsLayout(page) {
     }
     console.log("SETTINGS_RESPONSIVE_VIEWPORT_OK " + viewport.label + " " + viewport.width + "x" + viewport.height);
   }
-  await page.locator("#settingsBack").click().catch(() => {});
+  if (await page.locator("#settingsBack").isVisible()) await page.locator("#settingsBack").click();
   await page.locator("#settingsClose").click();
   await page.setViewportSize({ width: 390, height: 844 });
   console.log("SETTINGS_RESPONSIVE_E2E_SUCCESS viewport_matrix=" + viewports.length + " categories=" + categories.length);
