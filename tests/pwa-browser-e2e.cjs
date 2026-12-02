@@ -209,7 +209,7 @@ async function verifyVideoChunkPlayback(page) {
     const video = document.querySelector("#videoPreview");
     const original = { play: video.play, pause: video.pause, file: videoFile, audio: audioBlob, segments: transcriptSegments };
     let time = 0, paused = true;
-    Object.defineProperty(video, "currentTime", { configurable: true, get: () => time, set: value => { time = Number(value) } });
+    Object.defineProperty(video, "currentTime", { configurable: true, get: () => time, set: value => { time = Number(value); video.dispatchEvent(new Event("seeked")) } });
     Object.defineProperty(video, "paused", { configurable: true, get: () => paused });
     video.play = async () => { paused = false };
     video.pause = () => { paused = true };
