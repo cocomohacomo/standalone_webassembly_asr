@@ -206,16 +206,16 @@ self.onmessage = async ({ data }) => {
         const segments=Array.isArray(data.segments)?data.segments:[];
         const results=[];
         for(const segment of segments) {
-          const start=Math.max(0,Math.floor(Number(segment.t0)*16000)-1920);
-          const end=Math.min(samples.length,Math.ceil(Number(segment.t1)*16000)+1920);
-          if(!(end>start)) { results.push({id:segment.id,speaker:""}); continue; }
-          const clip=samples.subarray(start,end);
-          const ptr=runtime._malloc(clip.length*Float32Array.BYTES_PER_ELEMENT);
+          if(!samples.length) { results.push({id:segment.id,speaker:""}); continue; }
+          // The app already captured only this utterance plus 120 ms context.
+          // t0 is the absolute media time at the first captured PCM sample;
+          // never index this segment-local buffer using whole-recording offsets.
+          const ptr=runtime._malloc(samples.length*Float32Array.BYTES_PER_ELEMENT);
           if(!ptr)throw new Error("Unable to allocate speaker-backfill PCM buffer");
           let result;
           try {
-            runtime.HEAPF32.set(clip,ptr>>>2);
-            const resultPtr=runtime._wasm_asr_speaker_batch_add(ptr,clip.length,Number(segment.t0)||0);
+            runtime.HEAPF32.set(samples,ptr>>>2);
+            const resultPtr=runtime._wasm_asr_speaker_batch_add(ptr,samples.length,Number(segment.t0)||0);
             const batchError=runtime.UTF8ToString(runtime._wasm_asr_speaker_batch_last_error());
             if(batchError)throw new Error(batchError);
             result=JSON.parse(jsonFrom(resultPtr));
