@@ -62,6 +62,7 @@ function bindStepper(inputId,minusId,plusId,min,max,key){
 bindStepper("speakerCountSetting","speakerCountMinus","speakerCountPlus",1,20,"speakerCount");
 bindStepper("maxPaths","maxPathsMinus","maxPathsPlus",1,64,"maxPaths");
 function formatDictionaryEntry(item){return [item.word,item.reading||"",item.variants.join("、")].filter((value,index)=>index<2||value).join("　")}
+function markDictionaryChanged(){settingsDirty=true;status("辞書の変更は次回の認識開始時に適用されます")}
 function parseDictionaryLine(line){
  const fields=String(line||"").trim().split(/[\s\u3000]+/).filter(Boolean);
  if(fields.length<2)return {error:"単語と読みを入力してください"};
@@ -87,10 +88,10 @@ function renderSettingsListsOnce(){
    const save=document.createElement("button");save.type="button";save.textContent="保存";
    const cancel=document.createElement("button");cancel.type="button";cancel.textContent="取消";
    const editorWrap=document.createElement("div");editorWrap.className="dictionary-editor";
-   save.onclick=()=>{const parsed=parseDictionaryLine(editor.value);if(parsed.error){editor.setCustomValidity(parsed.error);editor.reportValidity();return}const duplicate=settings.dictionary.some((entry,index)=>index!==i&&entry.word===parsed.item.word);if(duplicate){editor.setCustomValidity("同じ単語が既に登録されています");editor.reportValidity();return}settings.dictionary[i]=parsed.item;persistSettings();renderSettingsListsOnce()};
+   save.onclick=()=>{const parsed=parseDictionaryLine(editor.value);if(parsed.error){editor.setCustomValidity(parsed.error);editor.reportValidity();return}const duplicate=settings.dictionary.some((entry,index)=>index!==i&&entry.word===parsed.item.word);if(duplicate){editor.setCustomValidity("同じ単語が既に登録されています");editor.reportValidity();return}settings.dictionary[i]=parsed.item;persistSettings();markDictionaryChanged();renderSettingsListsOnce()};
    cancel.onclick=()=>editorWrap.remove();editorWrap.append(editor,save,cancel);row.append(editorWrap);
   };
-  const remove=document.createElement("button");remove.type="button";remove.textContent="削除";remove.onclick=()=>{if(!confirm("「"+item.word+"」を辞書から削除しますか？"))return;settings.dictionary.splice(i,1);persistSettings();renderSettingsListsOnce()};
+  const remove=document.createElement("button");remove.type="button";remove.textContent="削除";remove.onclick=()=>{if(!confirm("「"+item.word+"」を辞書から削除しますか？"))return;settings.dictionary.splice(i,1);persistSettings();markDictionaryChanged();renderSettingsListsOnce()};
   actions.append(edit,remove);row.append(details,actions);root.append(row);
  });
  const speakerRoot=$("#speakerList");if(speakerRoot){speakerRoot.innerHTML="";settings.speakers.forEach((name,i)=>{const row=document.createElement("div"),label=document.createElement("span"),remove=document.createElement("button");row.className="list-item";label.textContent="話者"+(i+1)+" (ID "+i+"): "+name;remove.textContent="削除";remove.onclick=()=>{if(!confirm(name+" を削除しますか？"))return;settings.speakers.splice(i,1);persistSettings();renderSettingsListsOnce()};row.append(label,remove);speakerRoot.append(row)})}
@@ -436,7 +437,7 @@ async function ensureAsr(){
    wasmBaseUrl:new URL("./web/wasm/dist/",location.href).toString(),
    modelRoot:"/models",modelSubdir:"ja",modelFiles:MODEL_FILES,
    vadModelPath:"/models/silero_vad.onnx",
-   modelPaths:{tokens:"tokens.txt",encoder:"encoder-epoch-99-avg-1.int8.onnx",decoder:"decoder-epoch-99-avg-1.onnx",joiner:"joiner-epoch-99-avg-1.onnx"},options:"vad_threshold="+settings.vadSensitivity+";vad_min_silence="+settings.minSilence+";max_active_paths="+settings.maxPaths
+   modelPaths:{tokens:"tokens.txt",encoder:"encoder-epoch-99-avg-1.int8.onnx",decoder:"decoder-epoch-99-avg-1.onnx",joiner:"joiner-epoch-99-avg-1.onnx"},dictionary:settings.dictionary.map(item=>({term:item.word,reading:item.reading||null,aliases:item.variants||[]})),options:"vad_threshold="+settings.vadSensitivity+";vad_min_silence="+settings.minSilence+";max_active_paths="+settings.maxPaths
   });
   settingsDirty=false;
   await ready;
@@ -835,17 +836,17 @@ for(const media of [audioEl,$("#videoPreview")]){
 textArea.addEventListener("input",()=>{if(!internalTranscriptUpdate){if(transcriptTypingTimer)clearTimeout(transcriptTypingTimer);transcriptTypingTimer=0;transcriptQueue.length=0;transcriptLogicalLength=textArea.value.length;resetTranscriptPlaybackSegments()}fitTranscriptArea();persistTranscript()});
 $("#dictionaryAdd").addEventListener("click",()=>{
  const input=$("#dictionaryEntries"),statusEl=$("#dictionaryImportStatus");
- const lines=input.value.split(/\r?\n/);const accepted=[],errors=[],seen=new Set(settings.dictionary.map(item=>item.word));
+ const lines=input.value.split(/\r?\n/);const accepted=[],errors=[],rejected=[],seen=new Set(settings.dictionary.map(item=>item.word));
  lines.forEach((line,index)=>{
   if(!line.trim())return;
   const parsed=parseDictionaryLine(line);
-  if(parsed.error){errors.push((index+1)+"行目："+parsed.error);return}
-  if(seen.has(parsed.item.word)){errors.push((index+1)+"行目："+parsed.item.word+" は登録済みです");return}
+  if(parsed.error){errors.push((index+1)+"行目："+parsed.error);rejected.push(line);return}
+  if(seen.has(parsed.item.word)){errors.push((index+1)+"行目："+parsed.item.word+" は登録済みです");rejected.push(line);return}
   seen.add(parsed.item.word);accepted.push(parsed.item);
  });
- if(accepted.length){settings.dictionary.push(...accepted);persistSettings();renderSettingsListsOnce()}
- input.value="";
- statusEl.textContent=accepted.length+"件を登録しました"+(errors.length?"。未登録："+errors.join(" / "):"。");
+ if(accepted.length){settings.dictionary.push(...accepted);persistSettings();markDictionaryChanged();renderSettingsListsOnce()}
+ input.value=rejected.join("\n");
+ statusEl.textContent=accepted.length+"件を登録しました"+(errors.length?"。未登録行は入力欄に残しました："+errors.join(" / "):"。");
 });
 
 
