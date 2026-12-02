@@ -195,7 +195,7 @@ self.onmessage = async ({ data }) => {
         let rc;
         try { rc=runtime._wasm_asr_speaker_batch_create(path); }
         finally { runtime._free(path); }
-        if(rc<0)throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
+        if(rc<0)throw new Error(runtime.UTF8ToString(runtime._wasm_asr_speaker_batch_last_error()));
         speakerBatchActive=true;
         self.postMessage({type:"speaker-backfill-started",requestId:data.requestId});
         break;
@@ -216,6 +216,8 @@ self.onmessage = async ({ data }) => {
           try {
             runtime.HEAPF32.set(clip,ptr>>>2);
             const resultPtr=runtime._wasm_asr_speaker_batch_add(ptr,clip.length,Number(segment.t0)||0);
+            const batchError=runtime.UTF8ToString(runtime._wasm_asr_speaker_batch_last_error());
+            if(batchError)throw new Error(batchError);
             result=JSON.parse(jsonFrom(resultPtr));
           } finally { runtime._free(ptr); }
           results.push({id:segment.id,speaker:result.speaker||""});
