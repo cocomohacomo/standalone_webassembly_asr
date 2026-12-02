@@ -592,7 +592,7 @@ $("#audioFileInput").addEventListener("change",async event=>{
   discardPlaybackAudio();status("対応する音声・動画ファイルを選択してください");return;
  }
  if(isVideo){
-  videoFile=file;discardPlaybackAudio();video.pause();video.hidden=false;video.controls=true;video.classList.add("video-preview");
+  videoFile=file;resetTranscriptPlaybackSegments();discardPlaybackAudio();video.pause();video.hidden=false;video.controls=true;video.classList.add("video-preview");
   if(video._vnnUrl)URL.revokeObjectURL(video._vnnUrl);video._vnnUrl=URL.createObjectURL(file);video.src=video._vnnUrl;
   audioPreview.pause();audioPreview.removeAttribute("src");audioPreview.load();audioPreview.hidden=true;
   if(fileAudioUrl){URL.revokeObjectURL(fileAudioUrl);fileAudioUrl=null}
