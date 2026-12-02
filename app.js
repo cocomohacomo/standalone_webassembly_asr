@@ -854,6 +854,27 @@ for(const media of [audioEl,$("#videoPreview")]){
 textArea.addEventListener("input",()=>{if(!internalTranscriptUpdate){if(transcriptTypingTimer)clearTimeout(transcriptTypingTimer);transcriptTypingTimer=0;transcriptQueue.length=0;transcriptLogicalLength=textArea.value.length;resetTranscriptPlaybackSegments()}fitTranscriptArea();persistTranscript()});
 const dictionaryInput=$("#dictionaryEntries");
 dictionaryInput.addEventListener("blur",()=>{dictionaryInput.value=normalizeDictionaryInput(dictionaryInput.value)});
+$("#dictionaryAddCorrection").addEventListener("click",()=>{
+ const start=Number.isInteger(selectedTranscriptRange.start)?selectedTranscriptRange.start:0;
+ const end=Number.isInteger(selectedTranscriptRange.end)?selectedTranscriptRange.end:0;
+ const corrected=textArea.value.slice(start,end).trim();
+ if(!corrected){$("#dictionaryImportStatus").textContent="先に本文の訂正後の用語を選択してください";return}
+ const recognized=prompt("訂正前にASRが認識した表記を入力してください", "");
+ if(!recognized||!recognized.trim())return;
+ const alias=recognized.trim();
+ if(alias===corrected){$("#dictionaryImportStatus").textContent="訂正前と訂正後が同じため追加しませんでした";return}
+ let entry=settings.dictionary.find(item=>item.word===corrected);
+ if(!entry){
+  const reading=/^[ぁ-ゖァ-ヺー]+$/.test(alias)?alias:corrected;
+  entry={word:corrected,reading,variants:[]};settings.dictionary.push(entry);
+ }
+ if(entry.word!==alias&&!entry.variants.includes(alias)){
+  entry.variants.push(alias);persistSettings();markDictionaryChanged();renderSettingsListsOnce();
+  $("#dictionaryImportStatus").textContent="「"+corrected+"」に訂正前の表記「"+alias+"」を揺らぎとして追加しました";
+ }else{
+  $("#dictionaryImportStatus").textContent="その表記は既に登録されています";
+ }
+});
 $("#dictionaryAdd").addEventListener("click",()=>{
  const input=dictionaryInput,statusEl=$("#dictionaryImportStatus");
  const lines=input.value.split(/\r?\n/);const accepted=[],errors=[],rejected=[],seen=new Set(settings.dictionary.map(item=>item.word));
