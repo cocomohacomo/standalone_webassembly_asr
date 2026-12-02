@@ -80,14 +80,14 @@ const path = require("node:path");
     return {
       textareaWidth: Math.round(textarea.width),
       importButtonWidth: Math.round(importButton.width),
-      correctionButtonWidth: Math.round(correctionButton.width),
-      correctionButtonHeight: Math.round(correctionButton.height),
-      correctionBackground: getComputedStyle(document.querySelector("#dictionaryAddCorrection")).backgroundColor
+      nounButtonWidth: Math.round(nounButton.width),
+      nounButtonHeight: Math.round(nounButton.height),
+      correctionButtonRemoved: !document.querySelector("#dictionaryAddCorrection")
     };
   });
   if (dictionaryLayout.importButtonWidth !== dictionaryLayout.textareaWidth ||
-      dictionaryLayout.correctionButtonWidth < dictionaryLayout.textareaWidth - 32 ||
-      dictionaryLayout.correctionButtonHeight < 44) {
+      dictionaryLayout.nounButtonWidth < dictionaryLayout.textareaWidth - 32 ||
+      dictionaryLayout.nounButtonHeight < 44 || !dictionaryLayout.correctionButtonRemoved) {
     throw new Error("Dictionary action sizing is inconsistent: " + JSON.stringify(dictionaryLayout));
   }
   await dictionaryPage.locator("#text").fill("神戸市の音声認識を確認します。神戸市で音声認識をテストします。");
