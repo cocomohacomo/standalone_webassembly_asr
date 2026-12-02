@@ -384,6 +384,60 @@ async function verifySpeakerBackfillLocksTranscriptEditing(page) {
   console.log("SPEAKER_BACKFILL_EDIT_LOCK_E2E_SUCCESS " + JSON.stringify(result));
 }
 
+async function verifySpeakerBackfillMultiChunkOffsets(page) {
+  const result = await page.evaluate(() => {
+    const saved = {
+      value: textArea.value,
+      logicalLength: transcriptLogicalLength,
+      segments: JSON.parse(JSON.stringify(transcriptSegments)),
+      storedText: localStorage.getItem(TRANSCRIPT_KEY),
+      storedSegments: localStorage.getItem("vnnTranscriptSegments")
+    };
+    const original = "[00:00:01] alpha\\n[00:00:02] beta\\n[00:00:03] gamma";
+    try {
+      textArea.value = original;
+      transcriptLogicalLength = original.length;
+      transcriptSegments = [
+        { t0: 1, t1: 1.5, start: 11, end: 16, labelStart: 0, labelEnd: 11, speaker: "" },
+        { t0: 2, t1: 2.5, start: 28, end: 32, labelStart: 17, labelEnd: 28, speaker: "" },
+        { t0: 3, t1: 3.5, start: 44, end: 49, labelStart: 33, labelEnd: 44, speaker: "" }
+      ];
+      applySpeakerBackfill([
+        { id: "2", speaker: "S3" },
+        { id: "0", speaker: "S1" },
+        { id: "1", speaker: "S2" }
+      ]);
+      return {
+        text: textArea.value,
+        logicalLength: transcriptLogicalLength,
+        actualLength: textArea.value.length,
+        timestamps: transcriptSegments.map(segment => [segment.t0, segment.t1]),
+        rangesValid: transcriptSegments.every(segment =>
+          textArea.value.slice(segment.start, segment.end) ===
+          ["alpha", "beta", "gamma"][transcriptSegments.indexOf(segment)]
+        )
+      };
+    } finally {
+      textArea.value = saved.value;
+      transcriptLogicalLength = saved.logicalLength;
+      transcriptSegments = saved.segments;
+      if (transcriptPersistTimer) clearTimeout(transcriptPersistTimer);
+      transcriptPersistTimer = 0;
+      if (saved.storedText === null) localStorage.removeItem(TRANSCRIPT_KEY);
+      else localStorage.setItem(TRANSCRIPT_KEY, saved.storedText);
+      if (saved.storedSegments === null) localStorage.removeItem("vnnTranscriptSegments");
+      else localStorage.setItem("vnnTranscriptSegments", saved.storedSegments);
+    }
+  });
+  const expected = "[00:00:01] [S1] alpha\\n[00:00:02] [S2] beta\\n[00:00:03] [S3] gamma";
+  if (result.text !== expected || result.logicalLength !== result.actualLength ||
+      JSON.stringify(result.timestamps) !== JSON.stringify([[1, 1.5], [2, 2.5], [3, 3.5]]) ||
+      !result.rangesValid) {
+    throw new Error("SPEAKER_BACKFILL_MULTI_CHUNK_E2E: text/offset/timestamp integrity failed " + JSON.stringify(result));
+  }
+  console.log("SPEAKER_BACKFILL_MULTI_CHUNK_E2E_SUCCESS");
+}
+
 async function verifySpeakerLabelPreservesTimestamp(page) {
   const result = await page.evaluate(() => {
     const saved = {
@@ -739,6 +793,7 @@ async function startAndRecognize(page, label) {
     await verifySpeakerBackfillChronologicalOrder(page);
     await verifySpeakerCaptureOverflowFails(page);
     await verifySpeakerBackfillLocksTranscriptEditing(page);
+    await verifySpeakerBackfillMultiChunkOffsets(page);
     await verifyVideoPlaybackAudioRoute(page);
     await verifyVideoChunkPlayback(page);
     await verifyTappedChunkPlayback(page);
