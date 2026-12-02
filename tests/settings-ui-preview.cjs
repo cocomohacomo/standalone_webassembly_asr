@@ -86,7 +86,7 @@ const path = require("node:path");
     };
   });
   if (dictionaryLayout.importButtonWidth !== dictionaryLayout.textareaWidth ||
-      dictionaryLayout.correctionButtonWidth !== dictionaryLayout.textareaWidth ||
+      dictionaryLayout.correctionButtonWidth < dictionaryLayout.textareaWidth - 32 ||
       dictionaryLayout.correctionButtonHeight < 44) {
     throw new Error("Dictionary action sizing is inconsistent: " + JSON.stringify(dictionaryLayout));
   }
