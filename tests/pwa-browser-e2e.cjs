@@ -290,6 +290,24 @@ async function verifyFilePreviewAndTranscription(page) {
   console.log("FILE_TRANSCRIPTION_E2E_SUCCESS");
 }
 
+async function verifySpeakerBackfillChronologicalOrder(page) {
+  const result = await page.evaluate(() => {
+    const saved = transcriptSegments;
+    transcriptSegments = [
+      { t0: 30, t1: 31, speaker: "" },
+      { t0: 10, t1: 11, speaker: "" },
+      { t0: 20, t1: 21, speaker: "" }
+    ];
+    const ordered = getSpeakerBackfillTargets().map(item => item.id);
+    transcriptSegments = saved;
+    return ordered;
+  });
+  if (result.join(",") !== "1,2,0") {
+    throw new Error("SPEAKER_BACKFILL_ORDER_E2E: expected chronological order, got " + JSON.stringify(result));
+  }
+  console.log("SPEAKER_BACKFILL_ORDER_E2E_SUCCESS " + JSON.stringify(result));
+}
+
 async function verifySpeakerLabelPreservesTimestamp(page) {
   const result = await page.evaluate(() => {
     const saved = {
@@ -642,6 +660,7 @@ async function startAndRecognize(page, label) {
     await startAndRecognize(page, "ONLINE");
     await verifyFilePreviewAndTranscription(page);
     await verifySpeakerLabelPreservesTimestamp(page);
+    await verifySpeakerBackfillChronologicalOrder(page);
     await verifyVideoPlaybackAudioRoute(page);
     await verifyVideoChunkPlayback(page);
     await verifyTappedChunkPlayback(page);
