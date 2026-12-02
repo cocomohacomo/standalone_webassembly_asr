@@ -344,6 +344,46 @@ async function verifySpeakerCaptureOverflowFails(page) {
   console.log("SPEAKER_CAPTURE_OVERFLOW_E2E_SUCCESS " + JSON.stringify(result));
 }
 
+async function verifySpeakerBackfillLocksTranscriptEditing(page) {
+  const result = await page.evaluate(async () => {
+    const saved = {
+      audioBlob, audioUrl, audioContext, transcriptSegments, ensureAsr,
+      readOnly: textArea.readOnly, modeDisabled: document.querySelector("#modeToggle").disabled,
+      recorder, activeAudioSource, recordingFinalizing, fileTranscriptionRunning,
+      workletNode, speakerBackfillRunning
+    };
+    let rejectInitialization;
+    try {
+      audioBlob = new Blob(["test"], { type: "audio/webm" });
+      audioUrl = "blob:speaker-backfill-lock-test";
+      audioContext = { state: "running", resume: () => Promise.resolve() };
+      transcriptSegments = [{ t0: 1, t1: 2, speaker: "", labelStart: 0, labelEnd: 0 }];
+      ensureAsr = () => new Promise((_resolve, reject) => { rejectInitialization = reject; });
+      textArea.readOnly = false;
+      document.querySelector("#modeToggle").disabled = false;
+      recorder = null; activeAudioSource = null; recordingFinalizing = false;
+      fileTranscriptionRunning = false; workletNode = null; speakerBackfillRunning = false;
+      const pending = reprocessMissingSpeakers();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      const locked = textArea.readOnly && document.querySelector("#modeToggle").disabled;
+      rejectInitialization(new Error("intentional E2E cancellation"));
+      await pending;
+      return { locked, restored: !textArea.readOnly && !document.querySelector("#modeToggle").disabled };
+    } finally {
+      audioBlob = saved.audioBlob; audioUrl = saved.audioUrl; audioContext = saved.audioContext;
+      transcriptSegments = saved.transcriptSegments; ensureAsr = saved.ensureAsr;
+      textArea.readOnly = saved.readOnly; document.querySelector("#modeToggle").disabled = saved.modeDisabled;
+      recorder = saved.recorder; activeAudioSource = saved.activeAudioSource;
+      recordingFinalizing = saved.recordingFinalizing; fileTranscriptionRunning = saved.fileTranscriptionRunning;
+      workletNode = saved.workletNode; speakerBackfillRunning = saved.speakerBackfillRunning;
+    }
+  });
+  if (!result.locked || !result.restored) {
+    throw new Error("SPEAKER_BACKFILL_EDIT_LOCK_E2E: transcript edit lock/restore failed " + JSON.stringify(result));
+  }
+  console.log("SPEAKER_BACKFILL_EDIT_LOCK_E2E_SUCCESS " + JSON.stringify(result));
+}
+
 async function verifySpeakerLabelPreservesTimestamp(page) {
   const result = await page.evaluate(() => {
     const saved = {
@@ -698,6 +738,7 @@ async function startAndRecognize(page, label) {
     await verifySpeakerLabelPreservesTimestamp(page);
     await verifySpeakerBackfillChronologicalOrder(page);
     await verifySpeakerCaptureOverflowFails(page);
+    await verifySpeakerBackfillLocksTranscriptEditing(page);
     await verifyVideoPlaybackAudioRoute(page);
     await verifyVideoChunkPlayback(page);
     await verifyTappedChunkPlayback(page);
