@@ -367,9 +367,9 @@ async function connectLivePcmSource(node,onPcm=null,mediaElement=null){
  }
  if(audioContext.state==="suspended")await audioContext.resume();
  if(!pcmWorkletModulePromise){pcmWorkletModulePromise=audioContext.audioWorklet.addModule("./web/wasm/pcm-worklet.js").catch(error=>{pcmWorkletModulePromise=null;throw error})}await pcmWorkletModulePromise;
- activePcmMediaElement=mediaElement;
  sourceNode=node;
  workletNode=new AudioWorkletNode(audioContext,"pcm-16k-processor",{numberOfInputs:1,numberOfOutputs:1,channelCount:1});
+ activePcmMediaElement=mediaElement;
  const activeWorklet=workletNode;
  activeWorklet.port.onmessage=({data})=>{
   if(data.type==="flushed"){pendingPcmFlush?.();pendingPcmFlush=null;return}
