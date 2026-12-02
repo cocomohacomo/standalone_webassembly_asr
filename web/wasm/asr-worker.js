@@ -193,7 +193,7 @@ self.onmessage = async ({ data }) => {
         if (speakerBatchActive) throw new Error("Speaker backfill batch is already active");
         const path=cstr("/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx");
         let rc;
-        try { rc=runtime._wasm_asr_speaker_batch_create(path); }
+        try { rc=runtime._wasm_asr_speaker_batch_create(path,Math.max(1,Math.min(20,Math.floor(Number(data.expectedSpeakers)||2)))); }
         finally { runtime._free(path); }
         if(rc<0)throw new Error(runtime.UTF8ToString(runtime._wasm_asr_speaker_batch_last_error()));
         speakerBatchActive=true;
