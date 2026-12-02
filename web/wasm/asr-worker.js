@@ -185,6 +185,7 @@ self.onmessage = async ({ data }) => {
         const rc = runtime._wasm_asr_push_pcm(audioScratchPtr, samples.length);
         if (rc !== 0) throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
         if (data.batchId !== undefined) self.postMessage({ type: "audio-batch-processed", batchId: data.batchId });
+        if (data.sequence !== undefined) self.postMessage({ type: "audio-ack", sequence: data.sequence });
         break;
       }
       case "speaker-backfill": {
@@ -192,7 +193,9 @@ self.onmessage = async ({ data }) => {
         const samples=data.samples instanceof Float32Array?data.samples:new Float32Array(data.samples);
         const segments=Array.isArray(data.segments)?data.segments:[];
         const createPath=cstr("/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx");
-        const createRc=runtime._wasm_asr_speaker_batch_create(createPath);runtime._free(createPath);
+        let createRc;
+        try { createRc=runtime._wasm_asr_speaker_batch_create(createPath); }
+        finally { runtime._free(createPath); }
         if(createRc<0)throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
         const results=[];
         try {
@@ -202,14 +205,17 @@ self.onmessage = async ({ data }) => {
             if(!(end>start)) { results.push({id:segment.id,speaker:""}); continue; }
             const clip=samples.subarray(start,end);
             const ptr=runtime._malloc(clip.length*Float32Array.BYTES_PER_ELEMENT);
-            runtime.HEAPF32.set(clip,ptr>>>2);
-            const resultPtr=runtime._wasm_asr_speaker_batch_add(ptr,clip.length,Number(segment.t0)||0);
-            const result=JSON.parse(jsonFrom(resultPtr));
-            runtime._free(ptr);
+            if(!ptr)throw new Error("Unable to allocate speaker-backfill PCM buffer");
+            let result;
+            try {
+              runtime.HEAPF32.set(clip,ptr>>>2);
+              const resultPtr=runtime._wasm_asr_speaker_batch_add(ptr,clip.length,Number(segment.t0)||0);
+              result=JSON.parse(jsonFrom(resultPtr));
+            } finally { runtime._free(ptr); }
             results.push({id:segment.id,speaker:result.speaker||""});
           }
         } finally { runtime._wasm_asr_speaker_batch_destroy(); }
-        self.postMessage({type:"speaker-backfill-result",results});
+        self.postMessage({type:"speaker-backfill-result",requestId:data.requestId,results});
         break;
       }
       case "speaker-profiles": {
@@ -270,6 +276,6 @@ self.onmessage = async ({ data }) => {
       }
     }
   } catch (error) {
-    self.postMessage({ type: "error", message: String(error?.message || error) });
+    self.postMessage({ type: "error", requestId:data?.requestId, message: String(error?.message || error) });
   }
 };
