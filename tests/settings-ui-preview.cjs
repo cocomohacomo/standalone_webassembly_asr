@@ -90,6 +90,7 @@ const path = require("node:path");
       dictionaryLayout.nounButtonHeight < 44 || !dictionaryLayout.correctionButtonRemoved) {
     throw new Error("Dictionary action sizing is inconsistent: " + JSON.stringify(dictionaryLayout));
   }
+  await dictionaryPage.locator("#modeToggle").click();
   await dictionaryPage.locator("#text").fill("神戸市の音声認識を確認します。神戸市で音声認識をテストします。");
   await dictionaryPage.locator("#dictionaryExtractNouns").click();
   const nounCandidateCount = await dictionaryPage.locator("#dictionaryNounCandidates input[type=checkbox]").count();
