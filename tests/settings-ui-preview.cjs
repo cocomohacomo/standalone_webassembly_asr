@@ -73,7 +73,7 @@ const path = require("node:path");
   await dictionaryPage.goto("http://127.0.0.1:4173/", { waitUntil: "domcontentloaded" });
   await dictionaryPage.locator("#settingsBtn").click();
   await dictionaryPage.locator('[data-settings-category="dictionary"]').click();
-  await dictionaryPage.locator("#dictionaryEntries").fill("檸檬　れもん　レモン、Lemon\\n珈琲 こーひー コーヒー,Coffee\\n不正な行");
+  await dictionaryPage.locator("#dictionaryEntries").fill("檸檬　れもん　レモン、Lemon\n珈琲 こーひー コーヒー,Coffee\n不正な行");
   await dictionaryPage.locator("#dictionaryAdd").click();
   const dictionaryCheck = await dictionaryPage.evaluate(() => ({
     entries: JSON.parse(localStorage.getItem("vnnSettings") || "{}").dictionary || [],
