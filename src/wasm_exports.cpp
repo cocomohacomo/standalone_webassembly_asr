@@ -73,7 +73,7 @@ EMSCRIPTEN_KEEPALIVE const char* wasm_asr_last_error(void){
   return g_engine ? EngineError() : "";
 }
 EMSCRIPTEN_KEEPALIVE const char* wasm_asr_speaker_batch_last_error(void){return g_last_error.c_str();}
-EMSCRIPTEN_KEEPALIVE int wasm_asr_speaker_batch_create(const char* embedding_model) {
+EMSCRIPTEN_KEEPALIVE int wasm_asr_speaker_batch_create(const char* embedding_model,int32_t expected_speakers) {
   g_speaker_batch.reset();
   g_last_error.clear();
   if (!embedding_model || !*embedding_model) { g_last_error="speaker embedding model path is empty"; return -1; }
@@ -82,6 +82,7 @@ EMSCRIPTEN_KEEPALIVE int wasm_asr_speaker_batch_create(const char* embedding_mod
   // WASM ships the unsplit CAM++ ONNX model and sherpa-onnx extractor.
   // The native trunk backend is intentionally disabled in this build.
   opt.embed_backend="host";
+  if(expected_speakers>0)opt.expected_speakers=expected_speakers;
   opt.segmentation_model.clear();
   opt.seg_overlap=false; opt.seg_aizuchi=false; opt.change_detection=false;
   g_speaker_batch=std::make_unique<sherpa_embed_asr::OnlineSpeakerClusterer>(opt);
