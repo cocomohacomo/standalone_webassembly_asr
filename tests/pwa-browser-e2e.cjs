@@ -178,8 +178,24 @@ async function verifyFilePreviewAndTranscription(page) {
   if (selected.kind !== "音声" || selected.audioHidden || !selected.videoHidden || !selected.enabled) {
     throw new Error("FILE_PREVIEW_E2E: audio file selection did not restore audio preview " + JSON.stringify(selected));
   }
+  await page.evaluate(() => {
+    window.__decodeAudioDataCalls = 0;
+    window.__originalDecodeAudioData = AudioContext.prototype.decodeAudioData;
+    AudioContext.prototype.decodeAudioData = function (...args) {
+      window.__decodeAudioDataCalls++;
+      return window.__originalDecodeAudioData.apply(this, args);
+    };
+  });
   await page.locator("#fileTranscribeBtn").click();
   await waitForTranscript(page, "AUDIO_FILE", previousText);
+  const decodeCalls = await page.evaluate(() => {
+    const calls = window.__decodeAudioDataCalls;
+    AudioContext.prototype.decodeAudioData = window.__originalDecodeAudioData;
+    return calls;
+  });
+  if (decodeCalls !== 0) {
+    throw new Error("FILE_TRANSCRIPTION_E2E: file transcription used whole-file decodeAudioData " + decodeCalls);
+  }
   await page.waitForFunction(() =>
     (document.querySelector("#statusText")?.textContent || "").includes("音声ファイルの文字起こしが完了しました"),
     undefined, { timeout: 240000 }
