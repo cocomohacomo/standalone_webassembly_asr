@@ -265,7 +265,11 @@ async function verifyFilePreviewAndTranscription(page) {
 
 async function verifySpeakerLabelPreservesTimestamp(page) {
   const result = await page.evaluate(() => {
-    const saved = { value: textArea.value, segments: transcriptSegments, logicalLength: transcriptLogicalLength };
+    const saved = {
+      value: textArea.value, segments: transcriptSegments, logicalLength: transcriptLogicalLength,
+      storedText: localStorage.getItem(TRANSCRIPT_KEY),
+      storedSegments: localStorage.getItem("vnnTranscriptSegments")
+    };
     textArea.value = "[12:34:56] 元の本文";
     transcriptLogicalLength = textArea.value.length;
     transcriptSegments = [{ id: "timestamp-test", t0: 4.25, t1: 5.75, start: 11, end: 15, labelStart: 0, labelEnd: 11, speaker: "", speakerName: "" }];
@@ -275,6 +279,10 @@ async function verifySpeakerLabelPreservesTimestamp(page) {
     textArea.value = saved.value;
     transcriptSegments = saved.segments;
     transcriptLogicalLength = saved.logicalLength;
+    if (saved.storedText === null) localStorage.removeItem(TRANSCRIPT_KEY);
+    else localStorage.setItem(TRANSCRIPT_KEY, saved.storedText);
+    if (saved.storedSegments === null) localStorage.removeItem("vnnTranscriptSegments");
+    else localStorage.setItem("vnnTranscriptSegments", saved.storedSegments);
     fitTranscriptArea();
     updatePlaybackAvailability();
     return actual;
