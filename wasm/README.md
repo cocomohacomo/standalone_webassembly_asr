@@ -38,8 +38,20 @@ now fail CMake configuration instead of silently producing an ASR-less build.
 - `asr-event`: emitted with event type, text, speaker and timestamps from the
   native C API callback.
 
-The initial WASM profile uses one ASR thread and disables diarization. This
-avoids assuming SharedArrayBuffer/COOP/COEP support on static GitHub Pages.
+The WASM profile uses one ASR thread and does not compile the optional
+CAM++ trunk backend. Speaker-only backfill explicitly selects the standard
+sherpa-onnx CAM++ embedding extractor (`embed_backend="host"`) using the
+unsplit model already listed in `MODEL_FILES`. It disables overlap/aizuchi
+segmentation for this path, so the pyannote segmentation model and optional
+punctuation weights are not required. The backfill keeps one native
+`OnlineSpeakerClusterer` alive for the whole transcript pass, receives only
+the PCM window for each existing utterance plus 120 ms context, and attaches
+speaker IDs to the existing chunks without rerunning ASR or changing their
+text/timestamps.
+
+The AudioWorklet-to-Worker stream is credit-based: at most four PCM blocks are
+in flight and at most fifty are queued. Worker errors acknowledge their
+sequence so a failed inference cannot leave the Worklet permanently blocked.
 
 ## Validation status
 
