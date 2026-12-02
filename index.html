@@ -405,8 +405,8 @@ button:disabled{opacity:.4}
 </section>
 <section id="settingsCategory-dictionary" class="settings-view settings-detail" data-settings-view="dictionary" hidden>
 <div class="settings-group"><h3>辞書を一括登録</h3>
-<p class="setting-tip">1行に1用語を登録します。形式：用語　読み　別名1、別名2。例：檸檬　れもん　レモン、Lemon。用語は認識デコーダのホットワードとして優先され、読みはカタカナ誤認識の補正、別名は認識後の表記置換にも使われます。区切りは全角/半角スペース、別名は「、」「,」「，」で複数指定できます。用語と読みには空白を含められません。辞書変更は次回の認識開始時に反映されます。</p>
-<div class="dictionary-form"><textarea id="dictionaryEntries" rows="5" placeholder="檸檬　れもん　レモン、Lemon&#10;珈琲　こーひー　コーヒー、Coffee" aria-label="辞書エントリ。1行に1件"></textarea><button id="dictionaryAdd" type="button">入力行を一括登録</button></div>
+<p class="setting-tip">1行に1用語を登録します。形式：用語:読み,揺らぎ1/揺らぎ2。例：檸檬:れもん,レモン/Lemon。入力欄からフォーカスを外すと、旧形式「檸檬　れもん　レモン、Lemon」も新形式へ自動変換します。: は用語と読み、, は読みと揺らぎ、/ は複数の揺らぎの区切りです。本文を訂正した表記も、確認して辞書の揺らぎ候補に追加できるようにします。辞書変更は次回の認識開始時に反映されます。</p>
+<div class="dictionary-form"><textarea id="dictionaryEntries" rows="5" placeholder="檸檬:れもん,レモン/Lemon&#10;珈琲:こーひー,コーヒー/Coffee" aria-label="辞書エントリ。1行に1件"></textarea><button id="dictionaryAdd" type="button">入力行を一括登録</button></div>
 <div id="dictionaryImportStatus" class="setting-tip" role="status" aria-live="polite"></div></div>
 <div class="settings-group"><h3>登録済み辞書</h3><div id="dictionaryList"></div></div>
 </section>
