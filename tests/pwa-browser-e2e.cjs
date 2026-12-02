@@ -285,6 +285,30 @@ async function verifySpeakerLabelPreservesTimestamp(page) {
   console.log("SPEAKER_LABEL_TIMESTAMP_E2E_SUCCESS " + JSON.stringify(result));
 }
 
+async function verifyVideoPlaybackAudioRoute(page) {
+  const result = await page.evaluate(async () => {
+    const saved = { context: audioContext, source: videoSourceNode, connected: videoPlaybackConnected, promise: videoPlaybackConnectionPromise, worklet: workletNode, node: sourceNode };
+    const calls = [];
+    const fakeContext = { state: "suspended", destination: {}, resume: async function () { this.state = "running"; } };
+    const fakeSource = { connect(target) { calls.push(target); }, disconnect() { calls.push("disconnect"); } };
+    audioContext = fakeContext;
+    videoSourceNode = fakeSource;
+    videoPlaybackConnected = false;
+    videoPlaybackConnectionPromise = null;
+    workletNode = null;
+    sourceNode = null;
+    await ensureVideoPlaybackOutput();
+    const actual = { connected: videoPlaybackConnected, contextResumed: fakeContext.state === "running", destinationConnected: calls[0] === fakeContext.destination };
+    audioContext = saved.context; videoSourceNode = saved.source; videoPlaybackConnected = saved.connected;
+    videoPlaybackConnectionPromise = saved.promise; workletNode = saved.worklet; sourceNode = saved.node;
+    return actual;
+  });
+  if (!result.connected || !result.contextResumed || !result.destinationConnected) {
+    throw new Error("VIDEO_PLAYBACK_AUDIO_ROUTE_E2E: video source was not reconnected to audible output " + JSON.stringify(result));
+  }
+  console.log("VIDEO_PLAYBACK_AUDIO_ROUTE_E2E_SUCCESS " + JSON.stringify(result));
+}
+
 async function verifyVideoChunkPlayback(page) {
   const result = await page.evaluate(async () => {
     const video = document.querySelector("#videoPreview");
@@ -583,6 +607,7 @@ async function startAndRecognize(page, label) {
     await startAndRecognize(page, "ONLINE");
     await verifyFilePreviewAndTranscription(page);
     await verifySpeakerLabelPreservesTimestamp(page);
+    await verifyVideoPlaybackAudioRoute(page);
     await verifyVideoChunkPlayback(page);
     await verifyTappedChunkPlayback(page);
     await startAndRecognize(page, "ONLINE_SECOND_SESSION");
