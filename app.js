@@ -57,7 +57,7 @@ let selectedTranscriptRange={start:0,end:0};
 function openSettings(){selectedTranscriptRange={start:textArea.selectionStart??0,end:textArea.selectionEnd??0};$("#audioInputModeSetting").value=settings.audioInputMode||"mic";$("#insertPositionSetting").value=settings.insertPosition||"bottom";$("#transcriptModeSetting").value=settings.transcriptMode||"view";$("#saveAudioSetting").checked=!!settings.saveAudio;$("#timestampSetting").checked=!!settings.timestamps;$("#speakerDisplaySetting").checked=!!settings.speakerDisplay;$("#vadSensitivity").value=settings.vadSensitivity;$("#minSilence").value=settings.minSilence;$("#speakerCountSetting").value=String(Math.max(1,Math.min(20,Math.floor(Number(settings.speakerCount)||2))));$("#maxPaths").value=String(Math.max(1,Math.min(64,Math.floor(Number(settings.maxPaths)||8))));renderSettingsListsOnce();renderSpeakerProfiles();$("#settingsPanel").classList.add("open")}
 function closeSettings(){$("#settingsPanel").classList.remove("open")}
 
-let recorder=null,chunks=[],audioBlob=null,audioUrl=null,videoFile=null,fileAudioUrl=null,startedAt=0,timerId=null,deferredInstallPrompt=null,recordingFinalizing=false,recordingFinalizationPromise=null,resolveRecordingFinalization=null;
+let recorder=null,chunks=[],audioBlob=null,audioUrl=null,videoFile=null,fileAudioUrl=null,startedAt=0,timerId=null,deferredInstallPrompt=null,recordingFinalizing=false,recordingFinalizationPromise=null,resolveRecordingFinalization=null,fileTranscriptionRunning=false;
 let activeAudioSource=null,audioInputMode=settings.audioInputMode||"mic";
 let transcriptSegments=[],internalTranscriptUpdate=false,settingsDirty=false;let transcriptLogicalLength=0;const transcriptQueue=[];let transcriptTypingTimer=0;
 function normalizeTranscriptText(value){
@@ -233,6 +233,7 @@ function requestSpeakerBackfill(samples,segment){
 }
 async function reprocessMissingSpeakers(){
  if(speakerBackfillRunning||!audioBlob||!audioUrl||!transcriptSegments.length)return;
+ if(activeAudioSource||recorder?.state==="recording"||recordingFinalizing||fileTranscriptionRunning||workletNode){status("録音・ファイル解析中は話者再解析を開始できません。処理終了後に設定を切り替えてください");return;}
  const targets=transcriptSegments.map((seg,index)=>({id:String(index),t0:Number(seg.t0),t1:Number(seg.t1)}))
   .filter(item=>!transcriptSegments[Number(item.id)]?.speaker&&Number.isFinite(item.t0)&&Number.isFinite(item.t1)&&item.t1>item.t0);
  if(!targets.length)return;
@@ -423,6 +424,7 @@ $("#audioInputModeSetting").addEventListener("change",event=>{if(recorder?.state
 
 recordBtn.addEventListener("click",async()=>{
  if(recordingFinalizing){status("録音データを確定しています…");return}
+ if(speakerBackfillRunning){status("話者再解析が終了してから録音を開始してください");return}
  if(recorder?.state==="recording"){stopBtn.click();return}
  if(!window.MediaRecorder||!window.VnnAudioSources){status("このブラウザでは音声入力に対応していません");return}
  recordBtn.disabled=true;recordBtn.textContent="…";
@@ -520,7 +522,8 @@ $("#openAudioFromSettings").addEventListener("click",()=>$("#audioFileInput").cl
 $("#fileTranscribeBtn").addEventListener("click",async()=>{
  const video=$("#videoPreview"),button=$("#fileTranscribeBtn");
  if(!videoFile&&!audioBlob){status("先に音声・動画ファイルを選択してください");return}
- if(recorder?.state==="recording"||recordingFinalizing||workletNode){status("他の音声処理が終了してから実行してください");return}
+ if(recorder?.state==="recording"||recordingFinalizing||workletNode||speakerBackfillRunning||fileTranscriptionRunning){status("他の音声処理が終了してから実行してください");return}
+ fileTranscriptionRunning=true;
  button.disabled=true;$("#openAudioFromSettings").disabled=true;
  try{
   if(!asrReady&&!hasConfirmedModelSetup()&&!confirm("初回は日本語ASR・VAD・話者識別モデルをダウンロードします。完了後はオフラインで利用できます。続行しますか？"))return;
@@ -578,6 +581,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
   try{if(workletNode)await stopLivePcm()}catch(cleanupError){console.warn("Audio pipeline cleanup failed",cleanupError)}
   status("ファイルの文字起こしに失敗しました: "+(error.message||"処理エラー"));
  }finally{
+  fileTranscriptionRunning=false;
   button.disabled=false;$("#openAudioFromSettings").disabled=false;
   video.onended=null;video.onerror=null;video.onpause=null;
  }
