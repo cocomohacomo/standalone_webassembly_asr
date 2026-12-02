@@ -111,7 +111,7 @@ async function verifyTappedChunkPlayback(page) {
 async function verifyFileSettingsSteppers(page) {
   await page.locator("#settingsBtn").click();
   await page.locator('[data-settings-category="recognition"]').click();
-  await page.locator('[data-settings-category="speakers"]').evaluate(() => document.querySelector("#settingsBack").click());
+  await page.locator("#settingsBack").click();
   await page.locator('[data-settings-category="recognition"]').click();
   const order = await page.evaluate(() => {
     const before = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -154,8 +154,6 @@ async function verifyFileSettingsSteppers(page) {
       persisted.liveSpeakerSetting !== beforeSpeakers) {
     throw new Error("SETTINGS_STEPPER_E2E: values did not increment/decrement/persist " + JSON.stringify({ beforeCandidate, beforeSpeakers, increased, persisted }));
   }
-  await page.locator("#settingsBack").click();
-  await page.locator('[data-settings-category="speakers"]').click();
   await page.locator("#settingsClose").click();
   console.log("SETTINGS_STEPPER_E2E_SUCCESS " + JSON.stringify(order));
 }
