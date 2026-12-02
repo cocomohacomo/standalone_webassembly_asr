@@ -212,6 +212,14 @@ async function verifyFilePreviewAndTranscription(page) {
   if (!beforeBackfill.segments.length) throw new Error("SPEAKER_BACKFILL_E2E: no transcript segments to reprocess");
   await page.evaluate(() => {
     transcriptSegments.forEach(segment => { segment.speaker = ""; segment.speakerName = ""; });
+    window.__speakerBackfillCaptureTimes = [];
+    window.__speakerBackfillOriginalPostMessage = asrWorker.postMessage;
+    asrWorker.postMessage = function (message, transfer) {
+      if (message?.type === "speaker-backfill" && message.segments?.[0]) {
+        window.__speakerBackfillCaptureTimes.push(Number(message.segments[0].t0));
+      }
+      return window.__speakerBackfillOriginalPostMessage.call(this, message, transfer);
+    };
     const checkbox = document.querySelector("#speakerDisplaySetting");
     checkbox.checked = false;
     window.__backfillDecodeAudioDataCalls = 0;
@@ -234,13 +242,16 @@ async function verifyFilePreviewAndTranscription(page) {
   if (backfillDecodeCalls !== 0) {
     throw new Error("SPEAKER_BACKFILL_E2E: speaker backfill used whole-file decodeAudioData " + backfillDecodeCalls);
   }
-  const afterBackfill = await page.evaluate(() => ({
-    segments: transcriptSegments.map(segment => ({
-      t0: Number(segment.t0), t1: Number(segment.t1), speaker: segment.speaker || "",
-      text: textArea.value.slice(Number(segment.start), Number(segment.end))
-    })),
-    text: textArea.value
-  }));
+  const afterBackfill = await page.evaluate(() => {
+    asrWorker.postMessage = window.__speakerBackfillOriginalPostMessage;
+    return {
+      segments: transcriptSegments.map(segment => ({
+        t0: Number(segment.t0), t1: Number(segment.t1), speaker: segment.speaker || "",
+        text: textArea.value.slice(Number(segment.start), Number(segment.end))
+      })),
+      captureTimes: window.__speakerBackfillCaptureTimes
+    };
+  });
   if (afterBackfill.segments.length !== beforeBackfill.segments.length ||
       afterBackfill.segments.some((segment, index) =>
         segment.t0 !== beforeBackfill.segments[index].t0 ||
@@ -252,6 +263,12 @@ async function verifyFilePreviewAndTranscription(page) {
   }
   if (!afterBackfill.segments.some(segment => segment.speaker)) {
     throw new Error("SPEAKER_BACKFILL_E2E: no speaker IDs were attached to existing chunks");
+  }
+  const expectedCaptureStarts = beforeBackfill.segments.map(segment => Math.max(0, segment.t0 - 0.12));
+  if (!afterBackfill.captureTimes.length ||
+      afterBackfill.captureTimes.some(time => !expectedCaptureStarts.some(expected => Math.abs(time - expected) < 0.15))) {
+    throw new Error("SPEAKER_BACKFILL_E2E: segment-local PCM was not passed with its absolute media timestamp " +
+      JSON.stringify({ expectedCaptureStarts, actual: afterBackfill.captureTimes }));
   }
   await page.locator("#settingsClose").click();
   console.log("SPEAKER_BACKFILL_STREAM_E2E_SUCCESS " + JSON.stringify({
