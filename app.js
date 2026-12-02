@@ -248,6 +248,8 @@ async function reprocessMissingSpeakers(){
  const targets=getSpeakerBackfillTargets();
  if(!targets.length)return;
  speakerBackfillRunning=true;
+ const previousTranscriptReadOnly=textArea.readOnly,modeButton=$("#modeToggle"),previousModeDisabled=!!modeButton?.disabled;
+ textArea.readOnly=true;if(modeButton)modeButton.disabled=true;
  let media=null,source=null,resumePromise=null;
  try{
   if(!audioContext||audioContext.state==="closed")audioContext=new AudioContext({latencyHint:"interactive"});
@@ -282,6 +284,7 @@ async function reprocessMissingSpeakers(){
  finally{
   try{media?.pause();media?.removeAttribute("src");media?.load();source?.disconnect()}catch(error){console.warn("Speaker backfill media cleanup failed",error)}
   if(workletNode)try{await stopLivePcm({flushAsr:false})}catch(error){console.warn("Speaker backfill PCM cleanup failed",error)}
+  textArea.readOnly=previousTranscriptReadOnly;if(modeButton)modeButton.disabled=previousModeDisabled;
   speakerBackfillRunning=false;
  }
 }
