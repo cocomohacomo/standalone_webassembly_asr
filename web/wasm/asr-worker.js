@@ -180,7 +180,7 @@ self.onmessage = async ({ data }) => {
         if (!engineReady) throw new Error("ASR engine is not initialized");
         const samples = data.samples instanceof Float32Array
           ? data.samples : new Float32Array(data.samples);
-        if (!samples.length) break;
+        if (!samples.length) { if (data.sequence !== undefined) self.postMessage({ type: "audio-ack", sequence: data.sequence }); break; }
         if (samples.length > AUDIO_SCRATCH_SAMPLES) throw new Error("PCM chunk exceeds reusable input buffer capacity");
         runtime.HEAPF32.set(samples, audioScratchPtr >>> 2);
         const rc = runtime._wasm_asr_push_pcm(audioScratchPtr, samples.length);
@@ -292,6 +292,6 @@ self.onmessage = async ({ data }) => {
       }
     }
   } catch (error) {
-    self.postMessage({ type: "error", requestId:data?.requestId, message: String(error?.message || error) });
+    self.postMessage({ type: "error", requestId:data?.requestId, sequence:data?.sequence, message: String(error?.message || error) });
   }
 };
