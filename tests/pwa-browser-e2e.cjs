@@ -128,13 +128,21 @@ async function verifyFileSettingsSteppers(page) {
   const beforeCandidate = Number(await candidate.inputValue()), beforeSpeakers = Number(await speakers.inputValue());
   await page.locator("#maxPathsPlus").click();
   await page.locator("#speakerCountPlus").click();
-  const increased = { candidate: Number(await candidate.inputValue()), speakers: Number(await speakers.inputValue()) };
+  const increased = await page.evaluate(() => ({
+    candidate: Number(document.querySelector("#maxPaths").value),
+    speakers: Number(document.querySelector("#speakerCountSetting").value),
+    speakerSetting: Number(settings.speakerCount)
+  }));
   await page.locator("#maxPathsMinus").click();
   await page.locator("#speakerCountMinus").click();
-  const persisted = await page.evaluate(() => JSON.parse(localStorage.getItem("vnnSettings") || "{}"));
-  if (increased.candidate !== beforeCandidate + 1 || increased.speakers !== beforeSpeakers + 1 ||
+  const persisted = await page.evaluate(() => ({
+    ...JSON.parse(localStorage.getItem("vnnSettings") || "{}"),
+    liveSpeakerSetting: Number(settings.speakerCount)
+  }));
+  if (increased.candidate !== beforeCandidate + 1 || increased.speakers !== beforeSpeakers + 1 || increased.speakerSetting !== beforeSpeakers + 1 ||
       Number(await candidate.inputValue()) !== beforeCandidate || Number(await speakers.inputValue()) !== beforeSpeakers ||
-      String(persisted.maxPaths) !== String(beforeCandidate) || Number(persisted.speakerCount) !== beforeSpeakers) {
+      String(persisted.maxPaths) !== String(beforeCandidate) || Number(persisted.speakerCount) !== beforeSpeakers ||
+      persisted.liveSpeakerSetting !== beforeSpeakers) {
     throw new Error("SETTINGS_STEPPER_E2E: values did not increment/decrement/persist " + JSON.stringify({ beforeCandidate, beforeSpeakers, increased, persisted }));
   }
   await page.locator("#settingsClose").click();
