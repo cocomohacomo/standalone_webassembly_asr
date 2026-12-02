@@ -360,6 +360,10 @@ async function ensureAsr(){
 }
 async function connectLivePcmSource(node,onPcm=null,mediaElement=null){
  if(!audioContext)audioContext=new AudioContext({latencyHint:"interactive"});
+ if(node===videoSourceNode&&videoPlaybackConnected){
+  try{node.disconnect(audioContext.destination)}catch(error){console.warn("Video playback output disconnect failed",error)}
+  videoPlaybackConnected=false;
+ }
  if(audioContext.state==="suspended")await audioContext.resume();
  if(!pcmWorkletModulePromise){pcmWorkletModulePromise=audioContext.audioWorklet.addModule("./web/wasm/pcm-worklet.js").catch(error=>{pcmWorkletModulePromise=null;throw error})}await pcmWorkletModulePromise;
  sourceNode=node;
@@ -398,7 +402,7 @@ function waitForAsrFlush(){
  });
 }
 async function stopLivePcm({flushAsr=true}={}){
- const activeWorklet=workletNode;let flushError=null;
+ const activeWorklet=workletNode,activeSource=sourceNode;let flushError=null;
  try{
   if(activeWorklet)await new Promise((resolve,reject)=>{
    let settled=false,timer=0;
@@ -408,7 +412,8 @@ async function stopLivePcm({flushAsr=true}={}){
    try{activeWorklet.port.postMessage({type:"flush"})}catch(error){finish(error)}
   });
  }catch(error){flushError=error}
- try{activeWorklet?.disconnect();sourceNode?.disconnect();silentNode?.disconnect()}catch(error){console.warn("PCM graph disconnect failed",error)}
+ try{activeWorklet?.disconnect();activeSource?.disconnect();silentNode?.disconnect()}catch(error){console.warn("PCM graph disconnect failed",error)}
+ if(activeSource===videoSourceNode)videoPlaybackConnected=false;
  silentNode=null;workletNode=null;sourceNode=null;
  if(flushAsr&&asrReady){status("録音停止: ASRが最後の認識結果を確定しています…",true);try{await waitForAsrFlush()}catch(error){flushError=flushError||error}}
  try{activeWorklet?.port.close();if(audioContext&&audioContext.state==="running")await audioContext.suspend()}catch(error){console.warn("PCM context suspend failed",error)}
@@ -638,7 +643,7 @@ $("#speakerDisplaySetting").addEventListener("change",e=>{settings.speakerDispla
 $("#insertPositionSetting").addEventListener("change",e=>{settings.insertPosition=e.target.value;persistSettings();status(settings.insertPosition==="top"?"新しい文を上に追加します":"新しい文を下に追加します")});
 $("#transcriptModeSetting").addEventListener("change",e=>{settings.transcriptMode=e.target.value;persistSettings();applyTranscriptMode()});
 ["vadSensitivity","minSilence"].forEach(id=>$("#"+id).addEventListener("change",e=>{settings[id]=e.target.value;settingsDirty=true;persistSettings();status("認識パラメータは次回の録音開始時にエンジンを再初期化して適用します")}));
-let playbackRequestId=0,chunkPlaybackEnd=null,playbackFrame=0;
+let playbackRequestId=0,chunkPlaybackEnd=null,playbackFrame=0,videoPlaybackConnected=false,videoPlaybackConnectionPromise=null;
 const playToggle=$("#playToggle"),modeToggle=$("#modeToggle");
 function setToggleState(button,active,label,svg){button.classList.toggle("is-active",active);button.setAttribute("aria-pressed",String(active));button.setAttribute("aria-label",label);button.title=label;button.innerHTML=svg}
 const playbackIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16 9a5 5 0 0 1 0 6M18.5 6.5a9 9 0 0 1 0 11"/></svg>';
@@ -659,6 +664,19 @@ function stopChunkPlayback(){
  if(playbackFrame)cancelAnimationFrame(playbackFrame);
  playbackFrame=0;
  updatePlaybackCursor();
+}
+async function ensureVideoPlaybackOutput(){
+ if(!videoSourceNode||!audioContext||audioContext.state==="closed")return;
+ if(workletNode&&sourceNode===videoSourceNode)return;
+ if(videoPlaybackConnected)return;
+ if(videoPlaybackConnectionPromise)return videoPlaybackConnectionPromise;
+ videoPlaybackConnectionPromise=(async()=>{
+  if(audioContext.state==="suspended")await audioContext.resume();
+  if(workletNode&&sourceNode===videoSourceNode)return;
+  if(!videoPlaybackConnected){videoSourceNode.connect(audioContext.destination);videoPlaybackConnected=true}
+ })();
+ try{await videoPlaybackConnectionPromise}
+ finally{videoPlaybackConnectionPromise=null}
 }
 function getPlaybackMedia(){return audioBlob?audioEl:(videoFile?$("#videoPreview"):null)}
 function updatePlaybackAvailability(){
@@ -704,6 +722,7 @@ async function playTappedChunk(position){
   if(!media.paused)media.pause();
   if(Math.abs(media.currentTime-start)>0.03)await waitForMediaSeek(media,start);
   if(requestId!==playbackRequestId)return;
+  if(media.id==="videoPreview")await ensureVideoPlaybackOutput();
   await media.play();
   if(requestId!==playbackRequestId){media.pause();return}
  }catch(error){
@@ -716,7 +735,7 @@ async function playTappedChunk(position){
 textArea.addEventListener("click",event=>{if(!settings.playbackMode||!getPlaybackMedia()||!transcriptSegments.some(isPlayableSegment))return;const position=textArea.selectionStart??0;void playTappedChunk(position)});
 for(const media of [audioEl,$("#videoPreview")]){
  media.addEventListener("timeupdate",()=>{finishChunkPlaybackIfNeeded(media);updatePlaybackCursor()});
- media.addEventListener("play",()=>{updatePlaybackCursor();if(!playbackFrame)playbackFrame=requestAnimationFrame(animatePlaybackCursor)});
+ media.addEventListener("play",()=>{if(media.id==="videoPreview")void ensureVideoPlaybackOutput().catch(error=>{console.warn("Video playback audio routing failed",error);status("動画音声を再生できません: "+error.message)});updatePlaybackCursor();if(!playbackFrame)playbackFrame=requestAnimationFrame(animatePlaybackCursor)});
  media.addEventListener("pause",()=>{updatePlaybackCursor();if(playbackFrame)cancelAnimationFrame(playbackFrame);playbackFrame=0});
  media.addEventListener("ended",()=>{chunkPlaybackEnd=null;updatePlaybackCursor()});
  media.addEventListener("error",()=>{if((media===audioEl&&audioBlob)||(media.id==="videoPreview"&&videoFile)){chunkPlaybackEnd=null;status("メディアファイルを読み込めませんでした");updatePlaybackCursor()}});
