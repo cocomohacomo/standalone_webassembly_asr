@@ -73,6 +73,35 @@ const path = require("node:path");
   await dictionaryPage.goto("http://127.0.0.1:4173/", { waitUntil: "domcontentloaded" });
   await dictionaryPage.locator("#settingsBtn").click();
   await dictionaryPage.locator('[data-settings-category="dictionary"]').click();
+  const dictionaryLayout = await dictionaryPage.evaluate(() => {
+    const textarea = document.querySelector("#dictionaryEntries").getBoundingClientRect();
+    const importButton = document.querySelector("#dictionaryAdd").getBoundingClientRect();
+    const correctionButton = document.querySelector("#dictionaryAddCorrection").getBoundingClientRect();
+    return {
+      textareaWidth: Math.round(textarea.width),
+      importButtonWidth: Math.round(importButton.width),
+      correctionButtonWidth: Math.round(correctionButton.width),
+      correctionButtonHeight: Math.round(correctionButton.height),
+      correctionBackground: getComputedStyle(document.querySelector("#dictionaryAddCorrection")).backgroundColor
+    };
+  });
+  if (dictionaryLayout.importButtonWidth !== dictionaryLayout.textareaWidth ||
+      dictionaryLayout.correctionButtonWidth !== dictionaryLayout.textareaWidth ||
+      dictionaryLayout.correctionButtonHeight < 44) {
+    throw new Error("Dictionary action sizing is inconsistent: " + JSON.stringify(dictionaryLayout));
+  }
+  await dictionaryPage.locator("#settingsBack").click();
+  await dictionaryPage.locator('[data-settings-category="speakers"]').click();
+  const speakerLayout = await dictionaryPage.evaluate(() => {
+    const input = document.querySelector("#speakerInput").getBoundingClientRect();
+    const add = document.querySelector("#speakerAdd").getBoundingClientRect();
+    return { inputRight: Math.round(input.right), buttonLeft: Math.round(add.left), buttonRight: Math.round(add.right), viewport: innerWidth };
+  });
+  if (speakerLayout.buttonRight > speakerLayout.viewport + 1 || speakerLayout.inputRight > speakerLayout.buttonLeft + 2) {
+    throw new Error("Speaker controls overlap or overflow: " + JSON.stringify(speakerLayout));
+  }
+  await dictionaryPage.locator("#settingsBack").click();
+  await dictionaryPage.locator('[data-settings-category="dictionary"]').click();
   await dictionaryPage.locator("#dictionaryEntries").fill("檸檬　れもん　レモン、Lemon\n珈琲:こーひー,コーヒー/Coffee\n不正な行");
   await dictionaryPage.locator("#dictionaryAdd").focus();
   const normalizedDictionaryInput = await dictionaryPage.locator("#dictionaryEntries").inputValue();
