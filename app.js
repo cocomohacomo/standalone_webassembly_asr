@@ -63,7 +63,7 @@ bindStepper("speakerCountSetting","speakerCountMinus","speakerCountPlus",1,20,"s
 bindStepper("maxPaths","maxPathsMinus","maxPathsPlus",1,64,"maxPaths");
 function formatDictionaryEntry(item){return [item.word,item.reading||"",item.variants.join("、")].filter((value,index)=>index<2||value).join("　")}
 function parseDictionaryLine(line){
- const fields=String(line||"").trim().split(/[\\s\\u3000]+/).filter(Boolean);
+ const fields=String(line||"").trim().split(/[\s\u3000]+/).filter(Boolean);
  if(fields.length<2)return {error:"単語と読みを入力してください"};
  const [word,reading,...variantFields]=fields;
  if(!word||!reading)return {error:"単語と読みは必須です"};
@@ -835,7 +835,7 @@ for(const media of [audioEl,$("#videoPreview")]){
 textArea.addEventListener("input",()=>{if(!internalTranscriptUpdate){if(transcriptTypingTimer)clearTimeout(transcriptTypingTimer);transcriptTypingTimer=0;transcriptQueue.length=0;transcriptLogicalLength=textArea.value.length;resetTranscriptPlaybackSegments()}fitTranscriptArea();persistTranscript()});
 $("#dictionaryAdd").addEventListener("click",()=>{
  const input=$("#dictionaryEntries"),statusEl=$("#dictionaryImportStatus");
- const lines=input.value.split(/\\r?\\n/);const accepted=[],errors=[],seen=new Set(settings.dictionary.map(item=>item.word));
+ const lines=input.value.split(/\r?\n/);const accepted=[],errors=[],seen=new Set(settings.dictionary.map(item=>item.word));
  lines.forEach((line,index)=>{
   if(!line.trim())return;
   const parsed=parseDictionaryLine(line);
