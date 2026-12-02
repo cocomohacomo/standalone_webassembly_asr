@@ -67,7 +67,22 @@ button:disabled{opacity:.4}
 .setting-field>label{font-size:13px;font-weight:600}
 .setting-field .setting-tip{margin:0}
 .setting-row label{min-width:0;overflow-wrap:anywhere;white-space:normal}.video-preview{display:block;width:100%;max-height:240px;object-fit:contain;background:#111;margin-top:10px}.spin-counter{display:flex;align-items:center;justify-content:flex-start;gap:8px;margin:8px 0}.spin-counter input{order:0}.spin-counter button{order:1}.spin-counter button{width:38px;height:38px;border:1px solid #ddd;border-radius:9px;background:#f7f7f7;font-size:20px}.spin-counter input{width:70px;text-align:center;border:1px solid #ddd;border-radius:9px;padding:8px;font:inherit}.dictionary-form{flex-wrap:wrap}.settings-group .setting-select{max-width:100%}.dictionary-form input{min-width:0;flex:1 1 30%}.dictionary-item{align-items:flex-start}.dictionary-details{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}.dictionary-details small{font-size:12px;color:#777;overflow-wrap:anywhere}
-#shareDialog{position:fixed;inset:0;z-index:30;background:#0006;display:none;align-items:center;justify-content:center;padding:18px}#shareDialog.open{display:flex}.share-sheet{width:min(100%,420px);background:#fff;border-radius:18px;padding:20px;box-shadow:0 12px 40px #0003}.share-sheet h2{font-size:18px;margin:0 0 6px}.share-sheet p{font-size:13px;color:#777;margin:0 0 12px}.share-option{display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid #eee}.share-option input{width:20px;height:20px;accent-color:#111}.share-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}.share-actions button{border:0;border-radius:9px;padding:10px 15px;font:inherit;background:#eee}.share-actions #shareConfirm{background:#111;color:#fff}</style></head>
+#shareDialog{position:fixed;inset:0;z-index:30;background:#0006;display:none;align-items:center;justify-content:center;padding:18px}#shareDialog.open{display:flex}.share-sheet{width:min(100%,420px);background:#fff;border-radius:18px;padding:20px;box-shadow:0 12px 40px #0003}.share-sheet h2{font-size:18px;margin:0 0 6px}.share-sheet p{font-size:13px;color:#777;margin:0 0 12px}.share-option{display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid #eee}.share-option input{width:20px;height:20px;accent-color:#111}.share-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}.share-actions button{border:0;border-radius:9px;padding:10px 15px;font:inherit;background:#eee}.share-actions #shareConfirm{background:#111;color:#fff}
+.settings-head{position:sticky;top:-20px;z-index:2;background:#fff;padding:2px 0 12px;margin-bottom:8px}
+.settings-head #settingsTitle{flex:1;text-align:center}
+.settings-head #settingsBack{border:0;background:#f1f1f1;border-radius:9px;padding:8px 12px;font:inherit;min-width:64px}
+.settings-head #settingsBack[hidden]{visibility:hidden;display:block}
+.settings-category{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;padding:14px 12px;margin:7px 0;border:1px solid #e8e8e8;border-radius:12px;background:#fff;color:var(--ink);text-align:left;font:inherit;touch-action:manipulation}
+.settings-category:active{background:#f7f7f7}
+.settings-category span:first-child{display:flex;flex-direction:column;gap:2px}.settings-category small{font-size:12px;color:var(--muted)}
+.settings-detail[hidden],.settings-view[hidden]{display:none!important}
+.dictionary-form{display:flex;flex-direction:column;gap:9px}.dictionary-form textarea{width:100%;min-height:126px;resize:vertical;border:1px solid #ddd;border-radius:10px;padding:11px;font:inherit;line-height:1.6}
+.dictionary-form button{justify-self:start;align-self:flex-start;border:0;border-radius:9px;background:#111;color:#fff;padding:10px 14px;font:inherit}
+#dictionaryImportStatus{display:block;min-height:1.5em;margin-top:8px}
+.settings-sheet{overscroll-behavior:contain;scrollbar-gutter:stable}
+
+.dictionary-actions{display:flex;gap:6px;flex:0 0 auto}.dictionary-editor{display:flex;flex-wrap:wrap;gap:6px;width:100%;padding:8px 0}.dictionary-editor textarea{width:100%;border:1px solid #ddd;border-radius:8px;padding:8px;font:inherit}.dictionary-editor button{border:0;border-radius:8px;padding:7px 10px;background:#eee;font:inherit}
+</style></head>
 <body><main>
 <header><div class="header-brand"><span class="header-title">文字起こしアプリ v<span id="appVersion">…</span></span><span id="statusText" class="header-status" aria-live="polite"><span class="status-track">録音待機中</span></span></div><div class="header-actions"><button id="shareBtn" type="button" aria-label="共有" title="共有"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4M8.7 13.3l6.6 4.4"/></svg></button><button id="settingsBtn" type="button" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.7 2.8h4.6l.5 2.1a7.5 7.5 0 0 1 1.7 1l2-.7 2.3 4-1.6 1.4a7.7 7.7 0 0 1 0 2l1.6 1.4-2.3 4-2-.7a7.5 7.5 0 0 1-1.7 1l-.5 2.1H9.7l-.5-2.1a7.5 7.5 0 0 1-1.7-1l-2 .7-2.3-4 1.6-1.4a7.7 7.7 0 0 1 0-2L3.2 9.2l2.3-4 2 .7a7.5 7.5 0 0 1 1.7-1l.5-2.1Z"/><circle cx="12" cy="12" r="3.1"/></svg></button></div></header>
 <section id="filePreviewPanel" class="file-preview-panel" hidden aria-live="polite">
@@ -87,20 +102,56 @@ button:disabled{opacity:.4}
 </main>
 <div class="bottom-bar" aria-label="録音操作"><button id="recordBtn" type="button" aria-label="録音開始">●</button></div>
 <div id="settingsPanel" role="dialog" aria-modal="true" aria-label="設定">
-<div class="settings-sheet">
-<div class="settings-head"><span>設定</span><button id="settingsClose" type="button">閉じる</button></div>
-<div class="settings-group"><h3>音声入力</h3><div class="setting-row"><label for="audioInputModeSetting">入力ソース<small class="setting-tip">マイクか、ブラウザタブ・画面共有から取得したシステム音声を認識します。</small></label><select id="audioInputModeSetting" class="setting-select"><option value="mic">マイク</option><option value="system">ブラウザタブ・画面/システム音声</option></select></div><button id="openAudioFromSettings" type="button" class="file-select-btn">ファイルを選択（音声・動画）</button></div>
-<div class="setting-row"><label for="insertPositionSetting">新しい文の挿入位置<small class="setting-tip">タイムスタンプ順は発話開始時刻で並べます。上・下追加も選択できます。</small></label><select id="insertPositionSetting" class="setting-select"><option value="time">タイムスタンプ順</option><option value="bottom">下に追加</option><option value="top">上に追加</option></select></div>
+<div class="settings-sheet" id="settingsSheet">
+<div class="settings-head"><button id="settingsBack" type="button" hidden aria-label="設定カテゴリ一覧に戻る">戻る</button><span id="settingsTitle">設定</span><button id="settingsClose" type="button">閉じる</button></div>
+<section id="settingsTopView" class="settings-view" aria-label="設定トップ">
+<div class="settings-group settings-frequent"><h3>よく使う設定</h3>
+<div class="setting-row"><label for="audioInputModeSetting">入力ソース<small class="setting-tip">マイク、ブラウザタブ・画面共有のシステム音声を選択します。</small></label><select id="audioInputModeSetting" class="setting-select"><option value="mic">マイク</option><option value="system">ブラウザタブ・画面/システム音声</option></select></div>
+<div class="setting-row"><label for="timestampSetting">タイムスタンプ表示<small class="setting-tip">各発話の開始時刻を表示します。</small></label><input id="timestampSetting" type="checkbox"></div>
+<div class="setting-row"><label for="speakerDisplaySetting">話者表示<small class="setting-tip">自動識別・手動割当した話者ラベルを表示します。</small></label><input id="speakerDisplaySetting" type="checkbox"></div>
+<div class="setting-row"><label for="saveAudioSetting">録音音声を保存<small class="setting-tip">再生・話者再判定に使う音声を端末内に保存します。</small></label><input id="saveAudioSetting" type="checkbox"></div>
+<div class="setting-row"><label for="vadSensitivity">VAD感度<small class="setting-tip">小さい声を拾いやすくするほど環境ノイズも発話判定する場合があります。</small></label><select id="vadSensitivity" class="setting-select"><option value="0.15">高</option><option value="0.25">標準</option><option value="0.4">低</option></select></div>
+</div>
+<div class="settings-group"><h3>詳細設定</h3>
+<button type="button" class="settings-category" data-settings-category="audio"><span><strong>音声入力</strong><small>ファイル選択、入力方式の補足</small></span><span aria-hidden="true">›</span></button>
+<button type="button" class="settings-category" data-settings-category="transcription"><span><strong>文字起こし</strong><small>文の挿入位置、テキスト操作モード</small></span><span aria-hidden="true">›</span></button>
+<button type="button" class="settings-category" data-settings-category="recognition"><span><strong>認識設定</strong><small>無音判定、認識候補数</small></span><span aria-hidden="true">›</span></button>
+<button type="button" class="settings-category" data-settings-category="dictionary"><span><strong>辞書管理</strong><small>複数行一括登録、編集、削除</small></span><span aria-hidden="true">›</span></button>
+<button type="button" class="settings-category" data-settings-category="speakers"><span><strong>話者管理</strong><small>話者人数、声紋登録、割当、再判定</small></span><span aria-hidden="true">›</span></button>
+</div>
+</section>
+<section id="settingsCategory-audio" class="settings-view settings-detail" data-settings-view="audio" hidden>
+<div class="settings-group"><h3>音声ファイル</h3><p class="setting-tip">端末内の音声・動画ファイルを選択して文字起こしできます。</p><button id="openAudioFromSettings" type="button" class="file-select-btn">ファイルを選択（音声・動画）</button></div>
+</section>
+<section id="settingsCategory-transcription" class="settings-view settings-detail" data-settings-view="transcription" hidden>
+<div class="settings-group"><h3>文字起こしの表示と編集</h3>
+<div class="setting-row"><label for="insertPositionSetting">新しい文の挿入位置<small class="setting-tip">タイムスタンプ順は発話開始時刻で並べます。</small></label><select id="insertPositionSetting" class="setting-select"><option value="time">タイムスタンプ順</option><option value="bottom">下に追加</option><option value="top">上に追加</option></select></div>
 <div class="setting-row"><label for="transcriptModeSetting">テキスト操作モード<small class="setting-tip">閲覧モードは再生・選択、編集モードは直接修正に使います。</small></label><select id="transcriptModeSetting" class="setting-select"><option value="view">閲覧モード</option><option value="edit">編集モード</option></select></div>
-<div class="setting-row"><label for="saveAudioSetting">録音音声を保存<small class="setting-tip">音声を端末内に保存します。容量を使用します。</small></label><input id="saveAudioSetting" type="checkbox"></div>
-<div class="setting-row"><label for="timestampSetting">タイムスタンプ表示<small class="setting-tip">各発話の開始時刻を文字起こしに表示します。</small></label><input id="timestampSetting" type="checkbox"></div>
-<div class="setting-row"><label for="speakerDisplaySetting">話者表示<small class="setting-tip">自動識別または手動割当した話者ラベルを表示します。</small></label><input id="speakerDisplaySetting" type="checkbox"></div><div class="settings-group"><h3>認識精度・挙動</h3><div class="vad-row"><label>VAD感度<strong class="setting-chip">発話検出感度</strong><small class="setting-tip">小さい声を拾いやすくするほど、環境ノイズも発話と判定する場合があります。</small></label><select id="vadSensitivity" class="setting-select"><option value="0.15">高</option><option value="0.25">標準</option><option value="0.4">低</option></select></div><div class="setting-row setting-field"><label for="minSilence">無音判定 (秒)</label><strong class="setting-chip">発話区切り</strong><small class="setting-tip">この長さの無音を区切りとします。短いほど発話を細かく確定します。</small><select id="minSilence" class="setting-select"><option value="0.3">0.3</option><option value="0.5">0.5</option><option value="0.8">0.8</option></select></div><div class="setting-row spin-setting"><label for="maxPaths">認識候補数<strong class="setting-chip">認識探索</strong><small class="setting-tip">音声認識が比較する候補数。増やすと計算負荷が上がる可能性があります。</small></label><div class="spin-counter" id="maxPathsCounter"><input id="maxPaths" type="number" min="1" max="64" step="1" inputmode="numeric" value="8"><button id="maxPathsMinus" type="button" aria-label="認識候補数を減らす">−</button><button id="maxPathsPlus" type="button" aria-label="認識候補数を増やす">＋</button></div></div></div>
-<div class="settings-group"><h3>辞書登録</h3><p class="setting-tip">表記ゆらぎは「、」または半角/全角カンマで複数登録できます。例: ChatGPT、チャットGPT、チャットジーピーティー</p><div class="dictionary-form">
-<div class="setting-field"><label for="dictionaryWord">登録する単語</label><span class="setting-chip">見出し語</span><input id="dictionaryWord" placeholder="単語"></div>
-<div class="setting-field"><label for="dictionaryReading">読み方</label><span class="setting-chip">読み</span><input id="dictionaryReading" placeholder="読み"></div>
-<div class="setting-field"><label for="dictionaryVariants">表記ゆらぎ</label><span class="setting-chip">別表記</span><input id="dictionaryVariants" placeholder="揺らぎ（複数は読点区切り）"></div>
-<button id="dictionaryAdd" type="button">辞書に追加</button></div><div id="dictionaryList"></div></div>
-<div class="settings-group"><h3>話者設定・登録</h3><label for="speakerCountSetting"><strong class="setting-chip speaker-chip">話者分離</strong>話者人数の目安<small class="setting-tip">想定する会話参加者数。認識候補数とは別設定で、現行エンジンのクラスタ上限には連動しません。</small></label><div class="spin-counter"><input id="speakerCountSetting" type="number" min="1" max="20" step="1" value="2"><button id="speakerCountMinus" type="button" aria-label="話者人数を減らす">−</button><button id="speakerCountPlus" type="button" aria-label="話者人数を増やす">＋</button></div><p style="font-size:12px;color:#777;margin:0 0 8px">閲覧モードで文字起こしの発話部分を範囲選択してから設定を開き、登録済みの話者を割り当てます。声紋の新規登録は、対象者が単独で話している音声を録音して行います。</p><div class="setting-field"><label for="speakerInput">登録する話者名</label><span class="setting-chip speaker-chip">話者プロフィール</span><div class="inline-add"><input id="speakerInput" placeholder="話者名"><button id="speakerAdd" type="button" title="単独で話している音声を録音して登録">音声登録</button></div></div><div class="setting-field"><label for="speakerAssignSelect">選択区間の話者</label><span class="setting-chip speaker-chip">話者割り当て</span><div class="inline-add"><select id="speakerAssignSelect" class="setting-select"><option value="">割当先を選択</option></select><button id="speakerAssignBtn" type="button">選択区間に割当</button></div></div><div class="setting-field"><label>登録済み話者の管理</label><span class="setting-chip speaker-chip">保存・再判定</span><div class="inline-add"><button id="speakerSave" type="button" title="登録した声紋を端末内に暗号化保存">声紋を暗号化保存</button><button id="speakerRelabel" type="button" title="保存音声と発話区間を使って話者ラベルを再判定">話者を再判定</button></div></div><div id="speakerList"></div></div>
+</div>
+</section>
+<section id="settingsCategory-recognition" class="settings-view settings-detail" data-settings-view="recognition" hidden>
+<div class="settings-group"><h3>認識精度・挙動</h3>
+<div class="setting-row setting-field"><label for="minSilence">無音判定（秒）</label><small class="setting-tip">この長さの無音を発話区切りとします。</small><select id="minSilence" class="setting-select"><option value="0.3">0.3</option><option value="0.5">0.5</option><option value="0.8">0.8</option></select></div>
+<div class="setting-row spin-setting"><label for="maxPaths">認識候補数<small class="setting-tip">候補数を増やすと計算負荷が上がる可能性があります。</small></label><div class="spin-counter" id="maxPathsCounter"><input id="maxPaths" type="number" min="1" max="64" step="1" inputmode="numeric" value="8"><button id="maxPathsMinus" type="button" aria-label="認識候補数を減らす">−</button><button id="maxPathsPlus" type="button" aria-label="認識候補数を増やす">＋</button></div></div>
+</div>
+</section>
+<section id="settingsCategory-dictionary" class="settings-view settings-detail" data-settings-view="dictionary" hidden>
+<div class="settings-group"><h3>辞書を一括登録</h3>
+<p class="setting-tip">1行に1単語を入力します。形式：単語　読み　表記ゆらぎ1、表記ゆらぎ2。区切りは全角/半角スペース、表記ゆらぎは「、」「,」「，」で複数指定できます。単語と読みには空白を含められません。</p>
+<div class="dictionary-form"><textarea id="dictionaryEntries" rows="5" placeholder="檸檬　れもん　レモン、Lemon&#10;珈琲　こーひー　コーヒー、Coffee" aria-label="辞書エントリ。1行に1件"></textarea><button id="dictionaryAdd" type="button">入力行を一括登録</button></div>
+<div id="dictionaryImportStatus" class="setting-tip" role="status" aria-live="polite"></div></div>
+<div class="settings-group"><h3>登録済み辞書</h3><div id="dictionaryList"></div></div>
+</section>
+<section id="settingsCategory-speakers" class="settings-view settings-detail" data-settings-view="speakers" hidden>
+<div class="settings-group"><h3>話者設定・登録</h3>
+<label for="speakerCountSetting"><strong class="setting-chip speaker-chip">話者分離</strong>話者人数の目安<small class="setting-tip">想定する会話参加者数。認識候補数とは別設定で、現行エンジンのクラスタ上限には連動しません。</small></label>
+<div class="spin-counter"><input id="speakerCountSetting" type="number" min="1" max="20" step="1" value="2"><button id="speakerCountMinus" type="button" aria-label="話者人数を減らす">−</button><button id="speakerCountPlus" type="button" aria-label="話者人数を増やす">＋</button></div>
+<p class="setting-tip">閲覧モードで発話部分を範囲選択してから設定を開き、登録済み話者を割り当てます。声紋登録は対象者が単独で話している音声を使います。</p>
+<div class="setting-field"><label for="speakerInput">登録する話者名</label><span class="setting-chip speaker-chip">話者プロフィール</span><div class="inline-add"><input id="speakerInput" placeholder="話者名"><button id="speakerAdd" type="button" title="単独で話している音声を録音して登録">音声登録</button></div></div>
+<div class="setting-field"><label for="speakerAssignSelect">選択区間の話者</label><span class="setting-chip speaker-chip">話者割り当て</span><div class="inline-add"><select id="speakerAssignSelect" class="setting-select"><option value="">割当先を選択</option></select><button id="speakerAssignBtn" type="button">選択区間に割当</button></div></div>
+<div class="setting-field"><label>登録済み話者の管理</label><span class="setting-chip speaker-chip">保存・再判定</span><div class="inline-add"><button id="speakerSave" type="button" title="登録した声紋を端末内に暗号化保存">声紋を暗号化保存</button><button id="speakerRelabel" type="button" title="保存音声と発話区間を使って話者ラベルを再判定">話者を再判定</button></div></div><div id="speakerList"></div>
+</div>
+</section>
 </div></div>
 <div id="shareDialog" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
  <div class="share-sheet">
