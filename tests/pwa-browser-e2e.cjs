@@ -110,6 +110,9 @@ async function verifyTappedChunkPlayback(page) {
 
 async function verifyFileSettingsSteppers(page) {
   await page.locator("#settingsBtn").click();
+  await page.locator('[data-settings-category="recognition"]').click();
+  await page.locator('[data-settings-category="speakers"]').evaluate(() => document.querySelector("#settingsBack").click());
+  await page.locator('[data-settings-category="recognition"]').click();
   const order = await page.evaluate(() => {
     const before = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     return {
@@ -145,8 +148,52 @@ async function verifyFileSettingsSteppers(page) {
       persisted.liveSpeakerSetting !== beforeSpeakers) {
     throw new Error("SETTINGS_STEPPER_E2E: values did not increment/decrement/persist " + JSON.stringify({ beforeCandidate, beforeSpeakers, increased, persisted }));
   }
+  await page.locator("#settingsBack").click();
+  await page.locator('[data-settings-category="speakers"]').click();
   await page.locator("#settingsClose").click();
   console.log("SETTINGS_STEPPER_E2E_SUCCESS " + JSON.stringify(order));
+}
+
+async function verifySettingsCategoryNavigationAndDictionary(page) {
+  await page.locator("#settingsBtn").click();
+  const top = await page.evaluate(() => ({
+    title: document.querySelector("#settingsTitle")?.textContent,
+    frequent: ["#audioInputModeSetting", "#timestampSetting", "#speakerDisplaySetting", "#saveAudioSetting", "#vadSensitivity"].every(selector => {
+      const node = document.querySelector(selector);
+      return !!node && !node.closest("[hidden]");
+    }),
+    categories: [...document.querySelectorAll("[data-settings-category]")].map(node => node.dataset.settingsCategory)
+  }));
+  if (top.title !== "設定" || !top.frequent ||
+      ["audio", "transcription", "recognition", "dictionary", "speakers"].some(key => !top.categories.includes(key))) {
+    throw new Error("SETTINGS_CATEGORY_E2E: top view is incomplete " + JSON.stringify(top));
+  }
+  await page.locator('[data-settings-category="dictionary"]').click();
+  const dictionaryVisible = await page.locator("#dictionaryEntries").isVisible();
+  if (!dictionaryVisible) throw new Error("SETTINGS_CATEGORY_E2E: dictionary detail did not open");
+  await page.locator("#dictionaryEntries").fill("檸檬　れもん　レモン、Lemon\n珈琲 こーひー コーヒー,Coffee\n不正行");
+  await page.locator("#dictionaryAdd").click();
+  const imported = await page.evaluate(() => ({
+    dictionary: settings.dictionary.filter(item => ["檸檬", "珈琲"].includes(item.word)),
+    status: document.querySelector("#dictionaryImportStatus")?.textContent,
+    persisted: JSON.parse(localStorage.getItem("vnnSettings") || "{}").dictionary || []
+  }));
+  const lemon = imported.dictionary.find(item => item.word === "檸檬");
+  const coffee = imported.dictionary.find(item => item.word === "珈琲");
+  if (!lemon || lemon.reading !== "れもん" || lemon.variants.join("|") !== "レモン|Lemon" ||
+      !coffee || coffee.reading !== "こーひー" || coffee.variants.join("|") !== "コーヒー|Coffee" ||
+      !imported.status.includes("2件を登録") || !imported.status.includes("3行目") ||
+      !imported.persisted.some(item => item.word === "檸檬")) {
+    throw new Error("DICTIONARY_BULK_IMPORT_E2E: parser or persistence failed " + JSON.stringify(imported));
+  }
+  await page.locator("#settingsBack").click();
+  const backToTop = await page.locator("#settingsTopView").isVisible();
+  await page.locator('[data-settings-category="transcription"]').click();
+  const transcriptionVisible = await page.locator("#insertPositionSetting").isVisible();
+  await page.locator("#settingsBack").click();
+  await page.locator("#settingsClose").click();
+  if (!backToTop || !transcriptionVisible) throw new Error("SETTINGS_CATEGORY_E2E: back navigation failed");
+  console.log("SETTINGS_CATEGORY_DICTIONARY_E2E_SUCCESS " + JSON.stringify({top, imported: imported.status}));
 }
 
 async function verifyFilePreviewAndTranscription(page) {
@@ -791,6 +838,7 @@ async function startAndRecognize(page, label) {
     await page.reload({ waitUntil: "networkidle" });
     await verifyFloatingPlaybackButton(page);
     await verifyFileSettingsSteppers(page);
+    await verifySettingsCategoryNavigationAndDictionary(page);
     await verifyTranscriptModeControls(page);
     await verifyTranscriptInsertionOrder(page);
     await verifySystemAudioCaptureOptions(page);
