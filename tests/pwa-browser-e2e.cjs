@@ -207,16 +207,21 @@ async function verifyFilePreviewAndTranscription(page) {
       t0: Number(segment.t0), t1: Number(segment.t1),
       text: textArea.value.slice(Number(segment.start), Number(segment.end))
     })),
+    speakerCount: Number(settings.speakerCount),
     text: textArea.value
   }));
   if (!beforeBackfill.segments.length) throw new Error("SPEAKER_BACKFILL_E2E: no transcript segments to reprocess");
   await page.evaluate(() => {
     transcriptSegments.forEach(segment => { segment.speaker = ""; segment.speakerName = ""; });
     window.__speakerBackfillCaptureTimes = [];
+    window.__speakerBackfillExpectedSpeakers = [];
     window.__speakerBackfillOriginalPostMessage = asrWorker.postMessage;
     asrWorker.postMessage = function (message, transfer) {
       if (message?.type === "speaker-backfill" && message.segments?.[0]) {
         window.__speakerBackfillCaptureTimes.push(Number(message.segments[0].t0));
+      }
+      if (message?.type === "speaker-backfill-start") {
+        window.__speakerBackfillExpectedSpeakers.push(Number(message.expectedSpeakers));
       }
       return window.__speakerBackfillOriginalPostMessage.call(this, message, transfer);
     };
@@ -249,7 +254,8 @@ async function verifyFilePreviewAndTranscription(page) {
         t0: Number(segment.t0), t1: Number(segment.t1), speaker: segment.speaker || "",
         text: textArea.value.slice(Number(segment.start), Number(segment.end))
       })),
-      captureTimes: window.__speakerBackfillCaptureTimes
+      captureTimes: window.__speakerBackfillCaptureTimes,
+      expectedSpeakers: window.__speakerBackfillExpectedSpeakers
     };
   });
   if (afterBackfill.segments.length !== beforeBackfill.segments.length ||
@@ -269,6 +275,10 @@ async function verifyFilePreviewAndTranscription(page) {
       afterBackfill.captureTimes.some(time => !expectedCaptureStarts.some(expected => Math.abs(time - expected) < 0.15))) {
     throw new Error("SPEAKER_BACKFILL_E2E: segment-local PCM was not passed with its absolute media timestamp " +
       JSON.stringify({ expectedCaptureStarts, actual: afterBackfill.captureTimes }));
+  }
+  if (!afterBackfill.expectedSpeakers.includes(beforeBackfill.speakerCount)) {
+    throw new Error("SPEAKER_BACKFILL_E2E: expected speaker count setting was not forwarded " +
+      JSON.stringify({ expected: beforeBackfill.speakerCount, actual: afterBackfill.expectedSpeakers }));
   }
   await page.locator("#settingsClose").click();
   console.log("SPEAKER_BACKFILL_STREAM_E2E_SUCCESS " + JSON.stringify({
