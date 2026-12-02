@@ -30,28 +30,30 @@ fetch("./VERSION").then(r=>r.ok?r.text():Promise.reject()).then(v=>{appVersion.t
 const settingsDefaults={audioInputMode:"mic",saveAudio:true,timestamps:false,speakerDisplay:false,insertPosition:"time",speakerCount:2,transcriptMode:"view",playbackMode:false,vadSensitivity:"0.25",minSilence:"0.5",maxPaths:"8",dictionary:[],speakers:[]};
 let settings={...settingsDefaults};
 try{settings={...settingsDefaults,...JSON.parse(localStorage.getItem("vnnSettings")||"{}")}}catch{}settings.dictionary=(Array.isArray(settings.dictionary)?settings.dictionary:[]).map(item=>typeof item==="string"?{word:item,reading:"",variants:[]}:({word:String(item?.word||""),reading:String(item?.reading||""),variants:Array.isArray(item?.variants)?item.variants.map(String):[]})).filter(item=>item.word);
+let settingsDirty=false;
 function persistSettings(){localStorage.setItem("vnnSettings",JSON.stringify(settings))}
 function bindStepper(inputId,minusId,plusId,min,max,key){
  const input=$("#"+inputId),minus=$("#"+minusId),plus=$("#"+plusId);
  if(!input||!minus||!plus){console.error("Settings stepper wiring failed", {inputId,minusId,plusId});return}
  const read=()=>{const value=Number(input.value);return Number.isFinite(value)?Math.floor(value):min};
- const commit=()=>{
+ const commit=(notify=false)=>{
   const value=Math.max(min,Math.min(max,read()));
   input.value=String(value);
   settings[key]=key==="speakerCount"?value:String(value);
   persistSettings();
+  if(notify&&key==="maxPaths"){settingsDirty=true;status("認識候補数は次回の認識開始時に適用されます")}
   minus.disabled=value<=min;
   plus.disabled=value>=max;
   return value;
  };
- input.addEventListener("change",commit);
+ input.addEventListener("change",()=>commit(true));
  input.addEventListener("input",()=>{const value=read();if(Number.isFinite(value)){settings[key]=key==="speakerCount"?Math.max(min,Math.min(max,value)):String(Math.max(min,Math.min(max,value))) }});
  const step=delta=>event=>{
   event.preventDefault();
   event.stopPropagation();
   const value=Math.max(min,Math.min(max,read()+delta));
   input.value=String(value);
-  commit();
+  commit(true);
  };
  minus.addEventListener("click",step(-1));
  plus.addEventListener("click",step(1));
@@ -87,7 +89,7 @@ function closeSettings(){$("#settingsPanel").classList.remove("open")}
 
 let recorder=null,chunks=[],audioBlob=null,audioUrl=null,videoFile=null,fileAudioUrl=null,startedAt=0,timerId=null,deferredInstallPrompt=null,recordingFinalizing=false,recordingFinalizationPromise=null,resolveRecordingFinalization=null,fileTranscriptionRunning=false;
 let activeAudioSource=null,audioInputMode=settings.audioInputMode||"mic";
-let transcriptSegments=[],internalTranscriptUpdate=false,settingsDirty=false;let transcriptLogicalLength=0;const transcriptQueue=[];let transcriptTypingTimer=0;
+let transcriptSegments=[],internalTranscriptUpdate=false;let transcriptLogicalLength=0;const transcriptQueue=[];let transcriptTypingTimer=0;
 function normalizeTranscriptText(value){
  let text=String(value??"");
  for(let pass=0;pass<4;pass++){
