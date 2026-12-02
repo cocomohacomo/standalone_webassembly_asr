@@ -6,6 +6,7 @@ on:
     paths:
       - "index.html"
       - "app.js"
+      - "web/wasm/asr-worker.js"
       - "sw.js"
       - "tests/settings-ui-preview.cjs"
       - ".github/workflows/settings-ui-preview.yml"
