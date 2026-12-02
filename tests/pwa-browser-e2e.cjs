@@ -168,7 +168,7 @@ async function verifyFilePreviewAndTranscription(page) {
   }
 
   const previousText = await page.locator("#text").inputValue();
-  await page.locator("#audioFileInput").setInputFiles(PWA_TEST_WAV);
+  await page.locator("#audioFileInput").setInputFiles(wav);
   const selected = await page.evaluate(() => ({
     kind: document.querySelector("#filePreviewKind")?.textContent,
     audioHidden: document.querySelector("#fileAudioPreview")?.hidden,
