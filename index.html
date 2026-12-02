@@ -82,6 +82,150 @@ button:disabled{opacity:.4}
 .settings-sheet{overscroll-behavior:contain;scrollbar-gutter:stable}
 
 .dictionary-actions{display:flex;gap:6px;flex:0 0 auto}.dictionary-editor{display:flex;flex-wrap:wrap;gap:6px;width:100%;padding:8px 0}.dictionary-editor textarea{width:100%;border:1px solid #ddd;border-radius:8px;padding:8px;font:inherit}.dictionary-editor button{border:0;border-radius:8px;padding:7px 10px;background:#eee;font:inherit}
+
+/* Responsive settings layout: safe on narrow, zoomed and landscape viewports. */
+#settingsPanel{
+ padding-top:max(8px,env(safe-area-inset-top));
+ padding-bottom:max(0px,env(safe-area-inset-bottom));
+}
+.settings-sheet{
+ width:min(100%,680px);
+ min-width:0;
+ max-height:calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8px);
+ max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8px);
+ padding:clamp(14px,4vw,22px) clamp(14px,4.5vw,22px) calc(20px + env(safe-area-inset-bottom));
+ overflow-x:hidden;
+ overflow-y:auto;
+ overscroll-behavior:contain;
+ scrollbar-gutter:stable;
+}
+.settings-head{
+ position:sticky;
+ top:0;
+ display:flex;
+ align-items:center;
+ gap:10px;
+ min-height:48px;
+ margin:0 0 12px;
+ padding:6px 0 12px;
+}
+.settings-head #settingsTitle{
+ flex:1 1 auto;
+ min-width:0;
+ overflow-wrap:anywhere;
+ text-align:center;
+}
+.settings-head button{
+ flex:0 0 auto;
+ min-width:44px;
+ min-height:44px;
+ padding:8px 10px;
+ touch-action:manipulation;
+}
+.settings-head #settingsBack[hidden]{
+ display:none;
+}
+.settings-category{
+ min-height:64px;
+ padding:clamp(12px,3.5vw,16px);
+}
+.settings-category span:first-child{min-width:0;flex:1 1 auto}
+.settings-category strong,.settings-category small{overflow-wrap:anywhere}
+.settings-group,.setting-row,.setting-field,.settings-detail{min-width:0}
+.setting-row{gap:7px}
+.setting-row>select,.setting-row>input:not([type=checkbox]),.setting-row>.setting-select{
+ width:100%;
+ min-width:0;
+ max-width:100%;
+ min-height:44px;
+}
+.setting-row input[type=checkbox]{
+ width:24px;
+ height:24px;
+ min-width:24px;
+ min-height:24px;
+}
+.spin-counter{
+ display:flex;
+ flex-wrap:nowrap;
+ align-items:center;
+ gap:8px;
+ max-width:100%;
+}
+.spin-counter input{
+ flex:0 1 84px;
+ width:clamp(64px,22vw,84px);
+ min-width:56px;
+ min-height:44px;
+}
+.spin-counter button{
+ flex:0 0 44px;
+ width:44px;
+ height:44px;
+ min-width:44px;
+ min-height:44px;
+ touch-action:manipulation;
+}
+.inline-add{
+ display:flex;
+ flex-wrap:wrap;
+ align-items:stretch;
+ min-width:0;
+ gap:8px;
+}
+.inline-add input,.inline-add select{
+ flex:1 1 150px;
+ min-width:0;
+ max-width:100%;
+ min-height:44px;
+}
+.inline-add button,.list-item button,.dictionary-form button,.dictionary-editor button{
+ min-height:44px;
+ max-width:100%;
+ overflow-wrap:anywhere;
+ touch-action:manipulation;
+}
+.list-item{min-width:0;flex-wrap:wrap}
+.list-item>span,.list-item>label{min-width:0;overflow-wrap:anywhere}
+.dictionary-item{flex-wrap:wrap}
+.dictionary-details{flex:1 1 150px}
+.dictionary-actions{flex:0 1 auto;flex-wrap:wrap}
+.dictionary-form textarea,.dictionary-editor textarea{
+ display:block;
+ box-sizing:border-box;
+ width:100%;
+ min-width:0;
+ max-width:100%;
+ font-size:max(16px,1em);
+ overflow-wrap:anywhere;
+}
+.setting-tip{max-width:100%;white-space:normal}
+.settings-sheet :focus-visible{
+ outline:2px solid #315fbd;
+ outline-offset:2px;
+}
+@media (min-width:680px){
+ #settingsPanel{align-items:center;padding:24px}
+ .settings-sheet{
+  width:min(100%,640px);
+  max-height:min(86dvh,760px);
+  border-radius:20px;
+  padding:22px 24px 24px;
+ }
+}
+@media (max-height:520px){
+ #settingsPanel{align-items:center;padding-top:max(8px,env(safe-area-inset-top))}
+ .settings-sheet{
+  max-height:calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px);
+  max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px);
+  border-radius:14px;
+  padding-top:12px;
+ }
+}
+@media (prefers-reduced-motion:reduce){
+ .settings-sheet *{scroll-behavior:auto!important;transition:none!important;animation:none!important}
+}
+
 </style></head>
 <body><main>
 <header><div class="header-brand"><span class="header-title">文字起こしアプリ v<span id="appVersion">…</span></span><span id="statusText" class="header-status" aria-live="polite"><span class="status-track">録音待機中</span></span></div><div class="header-actions"><button id="shareBtn" type="button" aria-label="共有" title="共有"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4M8.7 13.3l6.6 4.4"/></svg></button><button id="settingsBtn" type="button" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.7 2.8h4.6l.5 2.1a7.5 7.5 0 0 1 1.7 1l2-.7 2.3 4-1.6 1.4a7.7 7.7 0 0 1 0 2l1.6 1.4-2.3 4-2-.7a7.5 7.5 0 0 1-1.7 1l-.5 2.1H9.7l-.5-2.1a7.5 7.5 0 0 1-1.7-1l-2 .7-2.3-4 1.6-1.4a7.7 7.7 0 0 1 0-2L3.2 9.2l2.3-4 2 .7a7.5 7.5 0 0 1 1.7-1l.5-2.1Z"/><circle cx="12" cy="12" r="3.1"/></svg></button></div></header>
