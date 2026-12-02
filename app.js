@@ -78,7 +78,7 @@ function normalizeTranscriptText(value){
 try{const storedTranscript=localStorage.getItem(TRANSCRIPT_KEY)||"";textArea.value=normalizeTranscriptText(storedTranscript);transcriptSegments=JSON.parse(localStorage.getItem("vnnTranscriptSegments")||"[]");if(textArea.value!==storedTranscript){transcriptSegments=[];localStorage.setItem("vnnTranscriptSegments","[]");localStorage.setItem(TRANSCRIPT_KEY,textArea.value)}}catch{transcriptSegments=[]}transcriptLogicalLength=textArea.value.length;fitTranscriptArea();
 async function restoreSavedAudio(){if(!settings.saveAudio)return;try{const blob=await loadAudioLocally();if(!blob)return;attachAudioBlob(blob);status("保存済み音声を準備しました")}catch(error){console.warn("Saved audio restore failed",error)}}
 
-let asrWorker=null,audioContext=null,mediaStream=null,sourceNode=null,workletNode=null,asrReady=false,asrStarting=null,pendingAsrFlush=null,pcmWorkletModulePromise=null,videoSourceNode=null,pendingPcmFlush=null,silentNode=null,asrOperationError=null;let nextAudioBatchId=1;
+let asrWorker=null,audioContext=null,mediaStream=null,sourceNode=null,workletNode=null,asrReady=false,asrStarting=null,pendingAsrFlush=null,pcmWorkletModulePromise=null,videoSourceNode=null,pendingPcmFlush=null,silentNode=null,asrOperationError=null,activePcmMediaElement=null;let nextAudioBatchId=1;
 const MODEL_READY_KEY="vnnAsrModelReady",MODEL_READY_VALUE="13b4596";
 function hasConfirmedModelSetup(){try{return localStorage.getItem(MODEL_READY_KEY)===MODEL_READY_VALUE}catch{return false}}
 function markModelSetupReady(){try{localStorage.setItem(MODEL_READY_KEY,MODEL_READY_VALUE)}catch(error){console.warn("Model-ready marker persistence failed",error)}}
@@ -296,7 +296,7 @@ function workerMessage({data}){
  if(data.type==="log")return;
  if(data.type==="audio-ack"){workletNode?.port.postMessage({type:"ack",sequence:data.sequence});return;}
  if(data.type==="flushed"){if(pendingAsrFlush?.worker===asrWorker){const error=asrOperationError;asrOperationError=null;if(error)pendingAsrFlush.reject(error);else pendingAsrFlush.resolve()}return}
- if(data.type==="error"){if(data.sequence!==undefined)workletNode?.port.postMessage({type:"ack",sequence:data.sequence});const error=new Error(data.message||"ASR worker failed");asrOperationError=error;if(pendingAsrFlush?.worker===asrWorker)pendingAsrFlush.reject(error);status("ASRエラー: "+error.message);console.error(error);return}
+ if(data.type==="error"){if(data.sequence!==undefined){workletNode?.port.postMessage({type:"ack",sequence:data.sequence});try{activePcmMediaElement?.pause()}catch(pauseError){console.warn("Stopping failed PCM media source failed",pauseError)}if(recorder?.state==="recording")stopBtn.click()}const error=new Error(data.message||"ASR worker failed");asrOperationError=error;if(pendingAsrFlush?.worker===asrWorker)pendingAsrFlush.reject(error);status("ASRエラー: "+error.message);console.error(error);return}
  if(data.type==="options-effective"){try{const parsed=JSON.parse(data.options);console.info("ASR effective options",parsed);status("ASR設定を読み込みました")}catch(error){console.error("ASR option diagnostic parse failed",data.options,error);status("ASR設定の診断に失敗しました")}return;}
  if(data.type==="model-file-ready"){status("モデル準備 "+data.completed+"/"+data.total+"："+data.path.split("/").pop(),true);return}
  if(data.type==="model-cache-hit"){status("端末内モデルを復元中… "+data.path.split("/").pop(),true);return}
@@ -360,6 +360,7 @@ async function ensureAsr(){
  }finally{asrStarting=null}
 }
 async function connectLivePcmSource(node,onPcm=null,mediaElement=null){
+ activePcmMediaElement=mediaElement;
  if(!audioContext)audioContext=new AudioContext({latencyHint:"interactive"});
  if(node===videoSourceNode&&videoPlaybackConnected){
   try{node.disconnect(audioContext.destination)}catch(error){console.warn("Video playback output disconnect failed",error)}
@@ -415,6 +416,7 @@ async function stopLivePcm({flushAsr=true}={}){
  }catch(error){flushError=error}
  try{activeWorklet?.disconnect();activeSource?.disconnect();silentNode?.disconnect()}catch(error){console.warn("PCM graph disconnect failed",error)}
  if(activeSource===videoSourceNode)videoPlaybackConnected=false;
+ activePcmMediaElement=null;
  silentNode=null;workletNode=null;sourceNode=null;
  if(flushAsr&&asrReady){status("録音停止: ASRが最後の認識結果を確定しています…",true);try{await waitForAsrFlush()}catch(error){flushError=flushError||error}}
  try{activeWorklet?.port.close();if(audioContext&&audioContext.state==="running")await audioContext.suspend()}catch(error){console.warn("PCM context suspend failed",error)}
