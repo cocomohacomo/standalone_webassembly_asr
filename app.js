@@ -255,7 +255,9 @@ function applySpeakerBackfill(results){
  for(const result of ordered){
   const seg=transcriptSegments[Number(result.id)];
   if(!seg||seg.speaker||!result.speaker)continue;
-  const label="["+result.speaker+"] ",old=seg.labelEnd-seg.labelStart,oldEnd=seg.end,delta=label.length-old;
+  const existingPrefix=textArea.value.slice(seg.labelStart,seg.labelEnd);
+  const timestampPrefix=existingPrefix.match(/^\[[^\]]+\]\s*/)?.[0]||"";
+  const label=timestampPrefix+"["+result.speaker+"] ",old=seg.labelEnd-seg.labelStart,oldEnd=seg.end,delta=label.length-old;
   internalTranscriptUpdate=true;
   try{
    textArea.setRangeText(label,seg.labelStart,seg.labelEnd,"preserve");
