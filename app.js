@@ -408,8 +408,14 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
  button.disabled=true;$("#openAudioFromSettings").disabled=true;
  try{
   if(!asrReady&&!hasConfirmedModelSetup()&&!confirm("初回は日本語ASR・VAD・話者識別モデルをダウンロードします。完了後はオフラインで利用できます。続行しますか？"))return;
+  let fileAudioContextResume=null;
+  if(!videoFile&&audioBlob){
+   if(!audioContext||audioContext.state==="closed")audioContext=new AudioContext({latencyHint:"interactive"});
+   fileAudioContextResume=audioContext.resume();
+  }
   if(!asrReady)status("認識モデルを準備しています…",true);
   await ensureAsr();
+  if(fileAudioContextResume)await fileAudioContextResume;
   asrOperationError=null;
   if(!videoFile){
    if(!audioBlob)throw new Error("音声ファイルが選択されていません");
