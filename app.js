@@ -300,7 +300,7 @@ function applySpeakerBackfill(results){
   internalTranscriptUpdate=true;
   try{
    textArea.setRangeText(label,seg.labelStart,seg.labelEnd,"preserve");
-   seg.labelEnd=seg.labelStart+label.length;seg.start+=delta;seg.end+=delta;seg.speaker=result.speaker;
+   seg.labelEnd=seg.labelStart+label.length;seg.start+=delta;seg.end+=delta;transcriptLogicalLength+=delta;seg.speaker=result.speaker;
    for(const item of transcriptSegments){if(item!==seg&&item.start>=oldEnd){item.start+=delta;item.end+=delta;item.labelStart+=delta;item.labelEnd+=delta}}
   }finally{internalTranscriptUpdate=false}
  }
