@@ -154,21 +154,6 @@ function enqueueTranscriptUtterance(stamp,speakerLabel,recognizedText,event){
 function setTimer(){timerEl.textContent=fmt(Date.now()-startedAt)}
 function cleanUrl(){if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null}}
 function attachAudioBlob(blob){if(!blob)return;stopChunkPlayback();audioBlob=blob;cleanUrl();audioUrl=URL.createObjectURL(blob);audioEl.preload="none";audioEl.src=audioUrl;audioEl.load();audioEl.classList.add("hide");$("#downloadAudioBtn").disabled=false;updatePlaybackAvailability()}
-async function decodeAudioFileToMono16k(blob){
- let context;try{context=new AudioContext({sampleRate:16000})}catch{context=new AudioContext()}
- try{
-  const decoded=await context.decodeAudioData(await blob.arrayBuffer());
-  const channels=Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i));
-  if(!channels.length||!decoded.length)throw new Error("音声データが空か、デコードできません");
-  const sourceRate=decoded.sampleRate,targetLength=Math.ceil(decoded.length*16000/sourceRate),mono=new Float32Array(targetLength);
-  if(sourceRate===16000){
-   for(let i=0;i<targetLength;i++){let value=0;for(const channel of channels)value+=channel[i]||0;mono[i]=value/channels.length}
-  }else{
-   for(let i=0;i<targetLength;i++){const p=i*sourceRate/16000,a=Math.floor(p),f=p-a,b=Math.min(decoded.length-1,a+1);let value=0;for(const channel of channels)value+=(channel[a]||0)*(1-f)+(channel[b]||0)*f;mono[i]=value/channels.length}
-  }
-  return mono;
- }finally{if(context.state!=="closed")await context.close().catch(()=>{})}
-}
 let speakerBackfillRunning=false;
 async function reprocessMissingSpeakers(){
  if(speakerBackfillRunning||!audioBlob||!transcriptSegments.length||transcriptSegments.some(x=>x.speaker))return;
@@ -428,21 +413,27 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
   asrOperationError=null;
   if(!videoFile){
    if(!audioBlob)throw new Error("音声ファイルが選択されていません");
-   status("音声ファイルを解析しています…",true);
-   const mono=await decodeAudioFileToMono16k(audioBlob);
+   status("音声ファイルをストリーミング解析しています…",true);
    resetTranscriptPlaybackSegments();enrollmentChunks=[];enrollmentSamples=0;
-   const block=1600,totalChunks=Math.ceil(mono.length/block),worker=asrWorker;
-   for(let offset=0,index=0;offset<mono.length;offset+=block,index++){
-    if(!asrReady||!worker||worker!==asrWorker)throw new Error("ASR Workerが停止しました");
-    if(asrOperationError)throw asrOperationError;
-    const end=Math.min(mono.length,offset+block),samples=mono.slice(offset,end),batchEnd=index%10===9||end===mono.length,batchId=batchEnd?nextAudioBatchId++:undefined;
-    const ack=batchEnd?waitForAudioBatch(worker,batchId):null;
-    try{worker.postMessage({type:"audio",samples,batchId},[samples.buffer])}
-    catch(error){if(ack)await ack.catch(()=>{});throw error}
-    if(index===0||batchEnd)status("音声を文字起こし中… "+Math.min(100,Math.round(end/mono.length*100))+"%",true);
-    if(ack)await ack;
+   if(!audioUrl)throw new Error("音声ファイルの再生URLがありません");
+   if(!audioContext||audioContext.state==="closed")audioContext=new AudioContext({latencyHint:"interactive"});
+   const fileMedia=new Audio();
+   fileMedia.preload="auto";fileMedia.src=audioUrl;
+   const fileSource=audioContext.createMediaElementSource(fileMedia);
+   await connectLivePcmSource(fileSource);
+   try{
+    await new Promise((resolve,reject)=>{
+     let settled=false;
+     const finish=(error)=>{if(settled)return;settled=true;fileMedia.onended=null;fileMedia.onerror=null;fileMedia.onpause=null;error?reject(error):resolve()};
+     fileMedia.onended=()=>finish();
+     fileMedia.onerror=()=>finish(new Error("音声ファイルの再生・デコードに失敗しました"));
+     fileMedia.onpause=()=>{if(fileMedia.ended||Number.isFinite(fileMedia.duration)&&fileMedia.currentTime>=fileMedia.duration-0.05)finish();else finish(new Error("音声ファイルの再生が中断されました"))};
+     fileMedia.play().catch(finish);
+    });
+   }finally{
+    try{fileMedia.pause();fileMedia.removeAttribute("src");fileMedia.load()}catch(error){console.warn("File media cleanup failed",error)}
    }
-   await waitForAsrFlush();
+   await stopLivePcm();
    if(asrOperationError)throw asrOperationError;
    status("音声ファイルの文字起こしが完了しました");return;
   }
