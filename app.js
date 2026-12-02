@@ -196,7 +196,7 @@ async function captureSpeakerSegmentPcm(media,source,segment){
  for(const part of parts){samples.set(part,offset);offset+=part.length}
  return {samples,segment:{id:segment.id,t0:actualStart,t1:actualStart+total/16000}};
 }
-function requestSpeakerBackfillControl(type,expectedType,timeoutMs=30000){
+function requestSpeakerBackfillControl(type,expectedType,timeoutMs=30000,payload={}){
  const worker=asrWorker,requestId=speakerBackfillRequestId++;
  if(!worker||worker!==asrWorker)return Promise.reject(new Error("ASR Workerが停止しました"));
  return new Promise((resolve,reject)=>{
@@ -210,7 +210,7 @@ function requestSpeakerBackfillControl(type,expectedType,timeoutMs=30000){
   const onError=event=>{cleanup();reject(new Error(event.message||"話者再解析Workerが停止しました"))};
   worker.addEventListener("message",listener);worker.addEventListener("error",onError);
   timeout=setTimeout(()=>{cleanup();reject(new Error("話者再解析がタイムアウトしました"))},timeoutMs);
-  try{worker.postMessage({type,requestId})}catch(error){cleanup();reject(error)}
+  try{worker.postMessage({type,requestId,...payload})}catch(error){cleanup();reject(error)}
  });
 }
 function requestSpeakerBackfill(samples,segment){
@@ -254,7 +254,7 @@ async function reprocessMissingSpeakers(){
   let batchStartAttempted=false,completed=0;
   try{
    batchStartAttempted=true;
-   await requestSpeakerBackfillControl("speaker-backfill-start","speaker-backfill-started",120000);
+   await requestSpeakerBackfillControl("speaker-backfill-start","speaker-backfill-started",120000,{expectedSpeakers:Math.max(1,Math.min(20,Math.floor(Number(settings.speakerCount)||2)))});
    for(const segment of targets){
     if(!asrReady||!asrWorker)throw new Error("ASR Workerが停止しました");
     const capture=await captureSpeakerSegmentPcm(media,source,segment);
