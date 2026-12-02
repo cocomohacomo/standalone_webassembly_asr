@@ -378,19 +378,6 @@ async function connectLivePcmSource(node,onPcm=null,mediaElement=null){
  workletNode.connect(silentNode);silentNode.connect(audioContext.destination);
 }
 async function startLivePcm(stream){if(!audioContext)audioContext=new AudioContext({latencyHint:"interactive"});await connectLivePcmSource(audioContext.createMediaStreamSource(stream));}
-function waitForAudioBatch(worker,batchId){
- return new Promise((resolve,reject)=>{
-  let timeout=0;
-  const cleanup=()=>{clearTimeout(timeout);worker.removeEventListener("message",listener);worker.removeEventListener("error",workerError)};
-  const listener=({data})=>{
-   if(data.type==="audio-batch-processed"&&data.batchId===batchId){cleanup();resolve()}
-   else if(data.type==="error"){cleanup();if(asrWorker===worker){worker.terminate();asrWorker=null;asrReady=false}reject(new Error(data.message||"Audio batch processing failed"))}
-  };
-  const workerError=event=>{cleanup();reject(new Error(event.message||"ASR Worker failed during audio batch"))};
-  worker.addEventListener("message",listener);worker.addEventListener("error",workerError);
-  timeout=setTimeout(()=>{cleanup();if(asrWorker===worker){asrWorker=null;asrReady=false;worker.terminate()}reject(new Error("音声処理の応答がタイムアウトしました。認識器を再初期化します"))},60000);
- });
-}
 function waitForAsrFlush(){
  if(!asrReady||!asrWorker)return Promise.resolve();
  const worker=asrWorker;
