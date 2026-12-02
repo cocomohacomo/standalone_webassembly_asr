@@ -1,6 +1,7 @@
 // Dedicated Worker owns the WASM runtime, model filesystem and ASR engine.
 let runtime = null;
 let engineReady = false;
+let speakerBatchActive = false;
 let audioScratchPtr = 0;
 const AUDIO_SCRATCH_SAMPLES = 1600;
 const VOICEPRINT_DB = "vnn-voiceprints", VOICEPRINT_STORE = "profiles";
@@ -188,34 +189,47 @@ self.onmessage = async ({ data }) => {
         if (data.sequence !== undefined) self.postMessage({ type: "audio-ack", sequence: data.sequence });
         break;
       }
-      case "speaker-backfill": {
+      case "speaker-backfill-start": {
         if (!engineReady) throw new Error("ASR engine is not initialized");
+        if (speakerBatchActive) throw new Error("Speaker backfill batch is already active");
+        const path=cstr("/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx");
+        let rc;
+        try { rc=runtime._wasm_asr_speaker_batch_create(path); }
+        finally { runtime._free(path); }
+        if(rc<0)throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
+        speakerBatchActive=true;
+        self.postMessage({type:"speaker-backfill-started",requestId:data.requestId});
+        break;
+      }
+      case "speaker-backfill": {
+        if (!engineReady || !speakerBatchActive) throw new Error("Speaker backfill batch is not active");
         const samples=data.samples instanceof Float32Array?data.samples:new Float32Array(data.samples);
         const segments=Array.isArray(data.segments)?data.segments:[];
-        const createPath=cstr("/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx");
-        let createRc;
-        try { createRc=runtime._wasm_asr_speaker_batch_create(createPath); }
-        finally { runtime._free(createPath); }
-        if(createRc<0)throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
         const results=[];
-        try {
-          for(const segment of segments) {
-            const start=Math.max(0,Math.floor(Number(segment.t0)*16000)-1920);
-            const end=Math.min(samples.length,Math.ceil(Number(segment.t1)*16000)+1920);
-            if(!(end>start)) { results.push({id:segment.id,speaker:""}); continue; }
-            const clip=samples.subarray(start,end);
-            const ptr=runtime._malloc(clip.length*Float32Array.BYTES_PER_ELEMENT);
-            if(!ptr)throw new Error("Unable to allocate speaker-backfill PCM buffer");
-            let result;
-            try {
-              runtime.HEAPF32.set(clip,ptr>>>2);
-              const resultPtr=runtime._wasm_asr_speaker_batch_add(ptr,clip.length,Number(segment.t0)||0);
-              result=JSON.parse(jsonFrom(resultPtr));
-            } finally { runtime._free(ptr); }
-            results.push({id:segment.id,speaker:result.speaker||""});
-          }
-        } finally { runtime._wasm_asr_speaker_batch_destroy(); }
+        for(const segment of segments) {
+          const start=Math.max(0,Math.floor(Number(segment.t0)*16000)-1920);
+          const end=Math.min(samples.length,Math.ceil(Number(segment.t1)*16000)+1920);
+          if(!(end>start)) { results.push({id:segment.id,speaker:""}); continue; }
+          const clip=samples.subarray(start,end);
+          const ptr=runtime._malloc(clip.length*Float32Array.BYTES_PER_ELEMENT);
+          if(!ptr)throw new Error("Unable to allocate speaker-backfill PCM buffer");
+          let result;
+          try {
+            runtime.HEAPF32.set(clip,ptr>>>2);
+            const resultPtr=runtime._wasm_asr_speaker_batch_add(ptr,clip.length,Number(segment.t0)||0);
+            result=JSON.parse(jsonFrom(resultPtr));
+          } finally { runtime._free(ptr); }
+          results.push({id:segment.id,speaker:result.speaker||""});
+        }
         self.postMessage({type:"speaker-backfill-result",requestId:data.requestId,results});
+        break;
+      }
+      case "speaker-backfill-end": {
+        if (speakerBatchActive) {
+          runtime._wasm_asr_speaker_batch_destroy();
+          speakerBatchActive=false;
+        }
+        self.postMessage({type:"speaker-backfill-ended",requestId:data.requestId});
         break;
       }
       case "speaker-profiles": {
@@ -267,6 +281,7 @@ self.onmessage = async ({ data }) => {
         break;
       }
       case "close": {
+        if (speakerBatchActive && runtime) { runtime._wasm_asr_speaker_batch_destroy(); speakerBatchActive=false; }
         if (engineReady) runtime._wasm_asr_destroy();
         if (audioScratchPtr && runtime) runtime._free(audioScratchPtr);
         audioScratchPtr = 0;
