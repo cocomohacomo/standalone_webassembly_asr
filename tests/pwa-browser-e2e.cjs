@@ -201,6 +201,33 @@ async function verifyFilePreviewAndTranscription(page) {
     undefined, { timeout: 240000 }
   );
   await page.waitForFunction(() => !document.querySelector("#fileTranscribeBtn")?.disabled, undefined, { timeout: 30000 });
+  await page.locator("#settingsBtn").click();
+  await page.evaluate(() => {
+    transcriptSegments.forEach(segment => { segment.speaker = ""; segment.speakerName = ""; });
+    const checkbox = document.querySelector("#speakerDisplaySetting");
+    checkbox.checked = false;
+    window.__backfillDecodeAudioDataCalls = 0;
+    window.__backfillOriginalDecodeAudioData = AudioContext.prototype.decodeAudioData;
+    AudioContext.prototype.decodeAudioData = function (...args) {
+      window.__backfillDecodeAudioDataCalls++;
+      return window.__backfillOriginalDecodeAudioData.apply(this, args);
+    };
+  });
+  await page.locator("#speakerDisplaySetting").check();
+  await page.waitForFunction(() =>
+    (document.querySelector("#statusText")?.textContent || "").includes("既存チャンクの話者IDを更新しました"),
+    undefined, { timeout: 180000 }
+  );
+  const backfillDecodeCalls = await page.evaluate(() => {
+    const calls = window.__backfillDecodeAudioDataCalls;
+    AudioContext.prototype.decodeAudioData = window.__backfillOriginalDecodeAudioData;
+    return calls;
+  });
+  if (backfillDecodeCalls !== 0) {
+    throw new Error("SPEAKER_BACKFILL_E2E: speaker backfill used whole-file decodeAudioData " + backfillDecodeCalls);
+  }
+  await page.locator("#settingsClose").click();
+  console.log("SPEAKER_BACKFILL_STREAM_E2E_SUCCESS decodeAudioDataCalls=" + backfillDecodeCalls);
   console.log("FILE_TRANSCRIPTION_E2E_SUCCESS");
 }
 
