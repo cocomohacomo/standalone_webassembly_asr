@@ -99,6 +99,12 @@ const path = require("node:path");
   if (!nounRegistration.length || nounRegistration.some(item => !item.word || item.reading !== "")) {
     throw new Error("Noun candidate registration failed: " + JSON.stringify(nounRegistration));
   }
+  await dictionaryPage.locator("#dictionaryList .dictionary-actions button").first().click();
+  await dictionaryPage.locator("#dictionaryList .dictionary-edit").waitFor();
+  await dictionaryPage.locator("#dictionaryList .dictionary-editor button").first().click();
+  if (await dictionaryPage.locator("#dictionaryList .dictionary-edit").count()) {
+    throw new Error("Extracted noun entry could not be saved before adding its reading");
+  }
   await dictionaryPage.evaluate(() => {
     const settings = JSON.parse(localStorage.getItem("vnnSettings") || "{}");
     settings.dictionary = [];
