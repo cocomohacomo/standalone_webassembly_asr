@@ -196,7 +196,7 @@ async function captureSpeakerSegmentPcm(media,source,segment){
  for(const part of parts){samples.set(part,offset);offset+=part.length}
  return {samples,segment:{id:segment.id,t0:Math.max(0,Number(segment.t0)-actualStart),t1:Math.min(media.duration-actualStart,Number(segment.t1)-actualStart)}};
 }
-function requestSpeakerBackfillControl(type,expectedType){
+function requestSpeakerBackfillControl(type,expectedType,timeoutMs=30000){
  const worker=asrWorker,requestId=speakerBackfillRequestId++;
  if(!worker||worker!==asrWorker)return Promise.reject(new Error("ASR Workerが停止しました"));
  return new Promise((resolve,reject)=>{
@@ -209,7 +209,7 @@ function requestSpeakerBackfillControl(type,expectedType){
   };
   const onError=event=>{cleanup();reject(new Error(event.message||"話者再解析Workerが停止しました"))};
   worker.addEventListener("message",listener);worker.addEventListener("error",onError);
-  timeout=setTimeout(()=>{cleanup();reject(new Error("話者再解析がタイムアウトしました"))},30000);
+  timeout=setTimeout(()=>{cleanup();reject(new Error("話者再解析がタイムアウトしました"))},timeoutMs);
   try{worker.postMessage({type,requestId})}catch(error){cleanup();reject(error)}
  });
 }
@@ -250,9 +250,10 @@ async function reprocessMissingSpeakers(){
    media.addEventListener("loadedmetadata",onReady,{once:true});media.addEventListener("error",onError,{once:true});
   });
   source=audioContext.createMediaElementSource(media);
-  await requestSpeakerBackfillControl("speaker-backfill-start","speaker-backfill-started");
-  let completed=0;
+  let batchStartAttempted=false,completed=0;
   try{
+   batchStartAttempted=true;
+   await requestSpeakerBackfillControl("speaker-backfill-start","speaker-backfill-started",120000);
    for(const segment of targets){
     if(!asrReady||!asrWorker)throw new Error("ASR Workerが停止しました");
     const capture=await captureSpeakerSegmentPcm(media,source,segment);
@@ -261,7 +262,9 @@ async function reprocessMissingSpeakers(){
     applySpeakerBackfill(results);completed++;
     status("話者特徴量を再計算中… "+completed+"/"+targets.length,true);
    }
-  }finally{await requestSpeakerBackfillControl("speaker-backfill-end","speaker-backfill-ended")}
+  }finally{
+   if(batchStartAttempted)try{await requestSpeakerBackfillControl("speaker-backfill-end","speaker-backfill-ended")}catch(cleanupError){console.warn("Speaker batch cleanup failed",cleanupError)}
+  }
   status("既存チャンクの話者IDを更新しました（本文・タイムスタンプ維持）");
  }catch(error){console.error("Speaker-only streaming backfill failed",error);status("話者再解析に失敗: "+error.message)}
  finally{
