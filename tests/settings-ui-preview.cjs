@@ -69,6 +69,31 @@ const path = require("node:path");
     '<h1>Settings UI Preview</h1><p>Preview only. Not deployed to GitHub Pages.</p><main>' + rows + '</main>';
   fs.writeFileSync(path.join(out, "index.html"), html);
   fs.writeFileSync(path.join(out, "metrics.json"), JSON.stringify(gallery, null, 2));
+  const dictionaryPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await dictionaryPage.goto("http://127.0.0.1:4173/", { waitUntil: "domcontentloaded" });
+  await dictionaryPage.locator("#settingsBtn").click();
+  await dictionaryPage.locator('[data-settings-category="dictionary"]').click();
+  await dictionaryPage.locator("#dictionaryEntries").fill("檸檬　れもん　レモン、Lemon\\n珈琲 こーひー コーヒー,Coffee\\n不正な行");
+  await dictionaryPage.locator("#dictionaryAdd").click();
+  const dictionaryCheck = await dictionaryPage.evaluate(() => ({
+    entries: JSON.parse(localStorage.getItem("vnnSettings") || "{}").dictionary || [],
+    remainingInput: document.querySelector("#dictionaryEntries").value
+  }));
+  if (dictionaryCheck.entries.length !== 2 ||
+      dictionaryCheck.entries[0].word !== "檸檬" ||
+      dictionaryCheck.entries[0].reading !== "れもん" ||
+      dictionaryCheck.entries[0].variants.join("|") !== "レモン|Lemon" ||
+      dictionaryCheck.entries[1].word !== "珈琲" ||
+      dictionaryCheck.remainingInput !== "不正な行") {
+    throw new Error("Dictionary import regression: " + JSON.stringify(dictionaryCheck));
+  }
+  const workerSource = fs.readFileSync(path.join(process.cwd(), "web/wasm/asr-worker.js"), "utf8");
+  if (!workerSource.includes('dictionary=/data/terms.json;hotwords_score=1.5') ||
+      !workerSource.includes('runtime.FS.writeFile("/data/terms.json"')) {
+    throw new Error("ASR worker dictionary bridge is missing");
+  }
+  await dictionaryPage.close();
   await browser.close();
+  console.log("DICTIONARY_IMPORT_AND_WORKER_BRIDGE_PASS entries=" + dictionaryCheck.entries.length);
   console.log("SETTINGS_UI_PREVIEW_COMPLETE screenshots=" + gallery.length);
 })().catch(error => { console.error(error); process.exit(1); });
