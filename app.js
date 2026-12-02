@@ -194,7 +194,7 @@ async function captureSpeakerSegmentPcm(media,source,segment){
  if(!total)return null;
  const samples=new Float32Array(total);let offset=0;
  for(const part of parts){samples.set(part,offset);offset+=part.length}
- return {samples,segment:{id:segment.id,t0:Math.max(0,Number(segment.t0)-actualStart),t1:Math.min(media.duration-actualStart,Number(segment.t1)-actualStart)}};
+ return {samples,segment:{id:segment.id,t0:actualStart,t1:actualStart+total/16000}};
 }
 function requestSpeakerBackfillControl(type,expectedType,timeoutMs=30000){
  const worker=asrWorker,requestId=speakerBackfillRequestId++;
