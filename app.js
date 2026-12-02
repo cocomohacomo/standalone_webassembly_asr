@@ -63,7 +63,7 @@ bindStepper("speakerCountSetting","speakerCountMinus","speakerCountPlus",1,20,"s
 bindStepper("maxPaths","maxPathsMinus","maxPathsPlus",1,64,"maxPaths");
 function formatDictionaryEntry(item){return String(item.word||"")+":"+(item.reading||"")+((item.variants||[]).length?","+[...new Set(item.variants)].join("/"):"")}
 function markDictionaryChanged(){settingsDirty=true;status("辞書の変更は次回の認識開始時に適用されます")}
-function parseDictionaryLine(line){
+function parseDictionaryLine(line,{allowEmptyReading=false}={}){
  const source=String(line||"").trim();
  if(!source)return {error:"空の行です"};
  let word="",reading="",variants=[];
@@ -78,7 +78,7 @@ function parseDictionaryLine(line){
   [word,reading]=fields;
   variants=fields.slice(2).join(" ").split(/[\/、,，]/).map(value=>value.trim()).filter(Boolean);
  }
- if(!word||!reading)return {error:"用語と読みは必須です（用語:読み）"};
+ if(!word||(!reading&&!allowEmptyReading))return {error:"用語と読みは必須です（用語:読み）"};
  if(/[\r\n:,，/]/.test(word)||/[\r\n,，/]/.test(reading))return {error:"用語・読みの中に区切り記号は使用できません"};
  return {item:{word,reading,variants:[...new Set(variants.filter(value=>value!==word&&value!==reading))]}};
 }
@@ -106,7 +106,7 @@ function renderSettingsListsOnce(){
    const save=document.createElement("button");save.type="button";save.textContent="保存";
    const cancel=document.createElement("button");cancel.type="button";cancel.textContent="取消";
    const editorWrap=document.createElement("div");editorWrap.className="dictionary-editor";
-   save.onclick=()=>{const parsed=parseDictionaryLine(editor.value);if(parsed.error){editor.setCustomValidity(parsed.error);editor.reportValidity();return}const duplicate=settings.dictionary.some((entry,index)=>index!==i&&entry.word===parsed.item.word);if(duplicate){editor.setCustomValidity("同じ単語が既に登録されています");editor.reportValidity();return}settings.dictionary[i]=parsed.item;persistSettings();markDictionaryChanged();renderSettingsListsOnce()};
+   save.onclick=()=>{const parsed=parseDictionaryLine(editor.value,{allowEmptyReading:true});if(parsed.error){editor.setCustomValidity(parsed.error);editor.reportValidity();return}const duplicate=settings.dictionary.some((entry,index)=>index!==i&&entry.word===parsed.item.word);if(duplicate){editor.setCustomValidity("同じ単語が既に登録されています");editor.reportValidity();return}settings.dictionary[i]=parsed.item;persistSettings();markDictionaryChanged();renderSettingsListsOnce()};
    cancel.onclick=()=>editorWrap.remove();editorWrap.append(editor,save,cancel);row.append(editorWrap);
   };
   const remove=document.createElement("button");remove.type="button";remove.textContent="削除";remove.onclick=()=>{if(!confirm("「"+item.word+"」を辞書から削除しますか？"))return;settings.dictionary.splice(i,1);persistSettings();markDictionaryChanged();renderSettingsListsOnce()};
