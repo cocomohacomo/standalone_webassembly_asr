@@ -158,6 +158,69 @@ async function verifyFileSettingsSteppers(page) {
   console.log("SETTINGS_STEPPER_E2E_SUCCESS " + JSON.stringify(order));
 }
 
+
+async function verifyResponsiveSettingsLayout(page) {
+  const viewports = [
+    { width: 320, height: 720, label: "compact" },
+    { width: 360, height: 800, label: "small" },
+    { width: 390, height: 844, label: "standard" },
+    { width: 430, height: 932, label: "large" },
+    { width: 768, height: 1024, label: "tablet" },
+    { width: 667, height: 375, label: "landscape" }
+  ];
+  const categories = ["top", "audio", "transcription", "recognition", "dictionary", "speakers"];
+  await page.locator("#settingsBtn").click();
+  for (const viewport of viewports) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    for (const category of categories) {
+      if (category === "top") {
+        if (!await page.locator("#settingsTopView").isVisible()) {
+          await page.locator("#settingsBack").click();
+        }
+      } else {
+        await page.locator("#settingsBack").click().catch(() => {});
+        await page.locator('[data-settings-category="' + category + '"]').click();
+      }
+      const result = await page.evaluate(() => {
+        const sheet = document.querySelector("#settingsSheet");
+        const panel = document.querySelector("#settingsPanel");
+        const active = category => category === "top"
+          ? document.querySelector("#settingsTopView")
+          : document.querySelector('[data-settings-view="' + category + '"]');
+        const visible = [...document.querySelectorAll("#settingsSheet button, #settingsSheet input, #settingsSheet select, #settingsSheet textarea")]
+          .filter(node => !node.closest("[hidden]") && node.getClientRects().length);
+        const bounds = visible.map(node => {
+          const rect = node.getBoundingClientRect();
+          return { id: node.id || node.textContent.trim().slice(0, 16), left: rect.left, right: rect.right, width: rect.width };
+        });
+        return {
+          viewportWidth: innerWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          sheetWidth: sheet.clientWidth,
+          sheetScrollWidth: sheet.scrollWidth,
+          panelVisible: getComputedStyle(panel).display !== "none",
+          sheetHeight: sheet.clientHeight,
+          sheetScrollHeight: sheet.scrollHeight,
+          badBounds: bounds.filter(rect => rect.left < sheet.getBoundingClientRect().left - 1 || rect.right > sheet.getBoundingClientRect().right + 1),
+          headerHeight: document.querySelector(".settings-head").getBoundingClientRect().height
+        };
+      });
+      if (!result.panelVisible || result.documentWidth > viewport.width + 1 ||
+          result.sheetScrollWidth > result.sheetWidth + 1 || result.badBounds.length) {
+        throw new Error("SETTINGS_RESPONSIVE_E2E: layout overflow at " + viewport.label + "/" + category + " " + JSON.stringify(result));
+      }
+      if (result.headerHeight < 44) {
+        throw new Error("SETTINGS_RESPONSIVE_E2E: header/touch target collapsed at " + viewport.label + "/" + category + " " + JSON.stringify(result));
+      }
+    }
+    console.log("SETTINGS_RESPONSIVE_VIEWPORT_OK " + viewport.label + " " + viewport.width + "x" + viewport.height);
+  }
+  await page.locator("#settingsBack").click().catch(() => {});
+  await page.locator("#settingsClose").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  console.log("SETTINGS_RESPONSIVE_E2E_SUCCESS viewport_matrix=" + viewports.length + " categories=" + categories.length);
+}
+
 async function verifySettingsCategoryNavigationAndDictionary(page) {
   await page.locator("#settingsBtn").click();
   const top = await page.evaluate(() => ({
@@ -842,6 +905,7 @@ async function startAndRecognize(page, label) {
     await page.reload({ waitUntil: "networkidle" });
     await verifyFloatingPlaybackButton(page);
     await verifyFileSettingsSteppers(page);
+    await verifyResponsiveSettingsLayout(page);
     await verifySettingsCategoryNavigationAndDictionary(page);
     await verifyTranscriptModeControls(page);
     await verifyTranscriptInsertionOrder(page);
