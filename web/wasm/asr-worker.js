@@ -147,7 +147,17 @@ self.onmessage = async ({ data }) => {
         const voiceprintPath = "/data/voiceprints.oed";
         const storedVoiceprints = await loadVoiceprintPack().catch(() => null);
         if (storedVoiceprints) runtime.FS.writeFile(voiceprintPath, new Uint8Array(storedVoiceprints));
-        const effectiveOptions = [data.options || "", "embedding_model=/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx", "voiceprint_store=" + voiceprintPath].join(";");
+        const dictionaryEntries = Array.isArray(data.dictionary) ? data.dictionary.filter(item => item && typeof item.term === "string" && item.term.trim()).map(item => ({
+          term: item.term.trim(),
+          reading: typeof item.reading === "string" && item.reading.trim() ? item.reading.trim() : null,
+          aliases: Array.isArray(item.aliases) ? [...new Set(item.aliases.map(value => String(value).trim()).filter(Boolean))] : []
+        })) : [];
+        if (dictionaryEntries.length) {
+          runtime.FS.writeFile("/data/terms.json", new TextEncoder().encode(JSON.stringify(dictionaryEntries)));
+          self.postMessage({ type: "dictionary-ready", count: dictionaryEntries.length });
+        }
+        const dictionaryOptions = dictionaryEntries.length ? "dictionary=/data/terms.json;hotwords_score=1.5" : "";
+        const effectiveOptions = [data.options || "", dictionaryOptions, "embedding_model=/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx", "voiceprint_store=" + voiceprintPath].filter(Boolean).join(";");
         const args = [
           modelDir,
           resolve(data.vadModelPath || "silero_vad.int8.onnx"),
