@@ -172,21 +172,23 @@ async function captureSpeakerSegmentPcm(media,source,segment){
  const start=Math.max(0,Number(segment.t0)-0.12),end=Math.min(media.duration,Number(segment.t1)+0.12);
  if(!(end>start))return null;
  media.pause();await waitForMediaSeek(media,start);
- let firstPcmStart=null;const parts=[];
- await connectLivePcmSource(source,samples=>{
-  if(firstPcmStart===null)firstPcmStart=Math.max(0,media.currentTime-samples.length/16000);
-  parts.push(samples);
- },media);
+ let firstPcmStart=null,captureError=null;const parts=[];
  try{
+  await connectLivePcmSource(source,samples=>{
+   if(firstPcmStart===null)firstPcmStart=Math.max(0,media.currentTime-samples.length/16000);
+   parts.push(samples);
+  },media,error=>{captureError=error;try{media.pause()}catch(pauseError){console.warn("Stopping failed speaker PCM capture failed",pauseError)}});
+  if(captureError)throw captureError;
   await new Promise((resolve,reject)=>{
    let settled=false;
    const cleanup=()=>{media.removeEventListener("timeupdate",checkEnd);media.removeEventListener("ended",onEnded);media.removeEventListener("error",onError);media.removeEventListener("pause",onPause)};
    const finish=error=>{if(settled)return;settled=true;cleanup();error?reject(error):resolve()};
-   const checkEnd=()=>{if(media.currentTime>=end-0.025){media.pause();finish()}};
-   const onEnded=()=>finish();
+   const checkEnd=()=>{if(captureError){finish(captureError);return}if(media.currentTime>=end-0.025){media.pause();finish()}};
+   const onEnded=()=>captureError?finish(captureError):finish();
    const onError=()=>finish(new Error("話者再解析用音声のデコードに失敗しました"));
-   const onPause=()=>{if(!settled&&media.currentTime<end-0.08)finish(new Error("話者再解析用音声が途中で停止しました"))};
+   const onPause=()=>{if(!settled){if(captureError)finish(captureError);else if(media.currentTime<end-0.08)finish(new Error("話者再解析用音声が途中で停止しました"))}};
    media.addEventListener("timeupdate",checkEnd);media.addEventListener("ended",onEnded);media.addEventListener("error",onError);media.addEventListener("pause",onPause);
+   if(captureError){finish(captureError);return}
    media.play().then(checkEnd).catch(finish);
   });
  }finally{
@@ -368,7 +370,7 @@ async function ensureAsr(){
   throw error;
  }finally{asrStarting=null}
 }
-async function connectLivePcmSource(node,onPcm=null,mediaElement=null){
+async function connectLivePcmSource(node,onPcm=null,mediaElement=null,onPcmError=null){
  if(!audioContext)audioContext=new AudioContext({latencyHint:"interactive"});
  if(node===videoSourceNode&&videoPlaybackConnected){
   try{node.disconnect(audioContext.destination)}catch(error){console.warn("Video playback output disconnect failed",error)}
@@ -382,7 +384,7 @@ async function connectLivePcmSource(node,onPcm=null,mediaElement=null){
  const activeWorklet=workletNode;
  activeWorklet.port.onmessage=({data})=>{
   if(data.type==="flushed"){pendingPcmFlush?.();pendingPcmFlush=null;return}
-  if(data.type==="overflow"){asrOperationError=new Error("PCM queue limit exceeded");status("音声処理が追いつきません。録音・再生を停止してください");try{mediaElement?.pause()}catch(error){console.warn("Backpressure media pause failed",error)}if(recorder?.state==="recording")stopBtn.click();return}
+  if(data.type==="overflow"){const error=new Error("PCM queue limit exceeded");asrOperationError=error;try{onPcmError?.(error)}catch(callbackError){console.warn("PCM overflow callback failed",callbackError)}status("音声処理が追いつきません。録音・再生を停止してください");try{mediaElement?.pause()}catch(error){console.warn("Backpressure media pause failed",error)}if(recorder?.state==="recording")stopBtn.click();return}
   if(data.type!=="pcm")return;
   const samples=data.samples;
   if(onPcm){try{onPcm(samples)}finally{activeWorklet.port.postMessage({type:"ack",sequence:data.sequence})}return}
