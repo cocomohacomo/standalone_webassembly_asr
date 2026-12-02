@@ -406,7 +406,7 @@ button:disabled{opacity:.4}
 <section id="settingsCategory-dictionary" class="settings-view settings-detail" data-settings-view="dictionary" hidden>
 <div class="settings-group"><h3>辞書を一括登録</h3>
 <p class="setting-tip">1行に1用語を登録します。形式：用語:読み,揺らぎ1/揺らぎ2。例：檸檬:れもん,レモン/Lemon。入力欄からフォーカスを外すと、旧形式「檸檬　れもん　レモン、Lemon」も新形式へ自動変換します。: は用語と読み、, は読みと揺らぎ、/ は複数の揺らぎの区切りです。本文を訂正した表記も、確認して辞書の揺らぎ候補に追加できるようにします。辞書変更は次回の認識開始時に反映されます。</p>
-<div class="dictionary-form"><textarea id="dictionaryEntries" rows="5" placeholder="檸檬:れもん,レモン/Lemon&#10;珈琲:こーひー,コーヒー/Coffee" aria-label="辞書エントリ。1行に1件"></textarea><button id="dictionaryAdd" type="button">入力行を一括登録</button></div>
+<div class="dictionary-form"><textarea id="dictionaryEntries" rows="5" placeholder="檸檬:れもん,レモン/Lemon&#10;珈琲:こーひー,コーヒー/Coffee" aria-label="辞書エントリ。1行に1件"></textarea><button id="dictionaryAdd" type="button">入力行を一括登録</button></div><div class="dictionary-correction"><p class="setting-tip">本文を編集モードで訂正し、訂正した用語を選択してから追加します。訂正前の認識結果を入力すると、その表記を揺らぎとして登録できます。</p><button id="dictionaryAddCorrection" type="button">選択した本文訂正を揺らぎに追加</button></div>
 <div id="dictionaryImportStatus" class="setting-tip" role="status" aria-live="polite"></div></div>
 <div class="settings-group"><h3>登録済み辞書</h3><div id="dictionaryList"></div></div>
 </section>
