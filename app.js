@@ -31,6 +31,34 @@ const settingsDefaults={audioInputMode:"mic",saveAudio:true,timestamps:false,spe
 let settings={...settingsDefaults};
 try{settings={...settingsDefaults,...JSON.parse(localStorage.getItem("vnnSettings")||"{}")}}catch{}settings.dictionary=(Array.isArray(settings.dictionary)?settings.dictionary:[]).map(item=>typeof item==="string"?{word:item,reading:"",variants:[]}:({word:String(item?.word||""),reading:String(item?.reading||""),variants:Array.isArray(item?.variants)?item.variants.map(String):[]})).filter(item=>item.word);
 function persistSettings(){localStorage.setItem("vnnSettings",JSON.stringify(settings))}
+function bindStepper(inputId,minusId,plusId,min,max,key){
+ const input=$("#"+inputId),minus=$("#"+minusId),plus=$("#"+plusId);
+ if(!input||!minus||!plus){console.error("Settings stepper wiring failed", {inputId,minusId,plusId});return}
+ const read=()=>{const value=Number(input.value);return Number.isFinite(value)?Math.floor(value):min};
+ const commit=()=>{
+  const value=Math.max(min,Math.min(max,read()));
+  input.value=String(value);
+  settings[key]=key==="speakerCount"?value:String(value);
+  persistSettings();
+  minus.disabled=value<=min;
+  plus.disabled=value>=max;
+  return value;
+ };
+ input.addEventListener("change",commit);
+ input.addEventListener("input",()=>{const value=read();if(Number.isFinite(value)){settings[key]=key==="speakerCount"?Math.max(min,Math.min(max,value)):String(Math.max(min,Math.min(max,value))) }});
+ const step=delta=>event=>{
+  event.preventDefault();
+  event.stopPropagation();
+  const value=Math.max(min,Math.min(max,read()+delta));
+  input.value=String(value);
+  commit();
+ };
+ minus.addEventListener("click",step(-1));
+ plus.addEventListener("click",step(1));
+ commit();
+}
+bindStepper("speakerCountSetting","speakerCountMinus","speakerCountPlus",1,20,"speakerCount");
+bindStepper("maxPaths","maxPathsMinus","maxPathsPlus",1,64,"maxPaths");
 function renderSettingsListsOnce(){
  const root=$("#dictionaryList");root.innerHTML="";
  settings.dictionary.forEach((item,i)=>{
@@ -603,9 +631,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
   video.onended=null;video.onerror=null;video.onpause=null;
  }
 });
-function bindStepper(inputId,minusId,plusId,min,max,key){const input=$("#"+inputId);const commit=()=>{const n=Math.max(min,Math.min(max,Math.floor(Number(input.value)||min)));input.value=String(n);settings[key]=key==="speakerCount"?n:String(n);if(key==="maxPaths"){settingsDirty=true;status("認識候補数は次回の認識開始時に適用されます")}persistSettings()};input.addEventListener("change",commit);$("#"+minusId).addEventListener("click",()=>{input.value=String(Math.max(min,Number(input.value||min)-1));commit()});$("#"+plusId).addEventListener("click",()=>{input.value=String(Math.min(max,Number(input.value||min)+1));commit()})}
-bindStepper("speakerCountSetting","speakerCountMinus","speakerCountPlus",1,20,"speakerCount");
-bindStepper("maxPaths","maxPathsMinus","maxPathsPlus",1,64,"maxPaths");
+
 
 
 
