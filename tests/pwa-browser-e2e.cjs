@@ -300,6 +300,9 @@ async function verifyVideoChunkPlayback(page) {
     updatePlaybackAvailability();
     await playTappedChunk(1);
     const started = !video.paused && Math.abs(video.currentTime - 1) < 0.01;
+    stopChunkPlayback();
+    const cancelled = video.paused && chunkPlaybackEnd === null;
+    await playTappedChunk(1);
     video.currentTime = 2.1;
     video.dispatchEvent(new Event("timeupdate"));
     const stopped = video.paused && chunkPlaybackEnd === null;
@@ -307,9 +310,9 @@ async function verifyVideoChunkPlayback(page) {
     delete video.currentTime; delete video.paused;
     videoFile = original.file; audioBlob = original.audio; transcriptSegments = original.segments;
     updatePlaybackAvailability();
-    return { started, stopped };
+    return { started, cancelled, stopped };
   });
-  if (!result.started || !result.stopped) throw new Error("VIDEO_CHUNK_PLAYBACK_E2E: video chunk did not start/stop " + JSON.stringify(result));
+  if (!result.started || !result.cancelled || !result.stopped) throw new Error("VIDEO_CHUNK_PLAYBACK_E2E: video chunk did not start/stop " + JSON.stringify(result));
   console.log("VIDEO_CHUNK_PLAYBACK_E2E_SUCCESS " + JSON.stringify(result));
 }
 
