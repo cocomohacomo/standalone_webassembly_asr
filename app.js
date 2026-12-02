@@ -431,6 +431,13 @@ recordBtn.addEventListener("click",async()=>{
   await ensureAsr();
   asrOperationError=null;
   await startLivePcm(mediaStream);
+  videoFile=null;
+  const previewVideo=$("#videoPreview"),previewAudio=$("#fileAudioPreview");
+  previewVideo.pause();previewVideo.removeAttribute("src");previewVideo.load();previewVideo.hidden=true;
+  if(previewVideo._vnnUrl){URL.revokeObjectURL(previewVideo._vnnUrl);previewVideo._vnnUrl=null}
+  previewAudio.pause();previewAudio.removeAttribute("src");previewAudio.load();previewAudio.hidden=true;
+  if(fileAudioUrl){URL.revokeObjectURL(fileAudioUrl);fileAudioUrl=null}
+  $("#filePreviewPanel").hidden=true;$("#fileTranscribeBtn").disabled=true;
   resetTranscriptPlaybackSegments();discardPlaybackAudio();
   chunks=[];enrollmentChunks=[];enrollmentSamples=0;
   const sessionRecorder=new MediaRecorder(mediaStream);
