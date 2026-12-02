@@ -231,6 +231,28 @@ async function verifyFilePreviewAndTranscription(page) {
   console.log("FILE_TRANSCRIPTION_E2E_SUCCESS");
 }
 
+async function verifySpeakerLabelPreservesTimestamp(page) {
+  const result = await page.evaluate(() => {
+    const saved = { value: textArea.value, segments: transcriptSegments, logicalLength: transcriptLogicalLength };
+    textArea.value = "[12:34:56] 元の本文";
+    transcriptLogicalLength = textArea.value.length;
+    transcriptSegments = [{ id: "timestamp-test", t0: 4.25, t1: 5.75, start: 11, end: 15, labelStart: 0, labelEnd: 11, speaker: "", speakerName: "" }];
+    applySpeakerBackfill([{ id: "0", speaker: "speaker_0" }]);
+    const segment = transcriptSegments[0];
+    const actual = { text: textArea.value, t0: segment.t0, t1: segment.t1, body: textArea.value.slice(segment.start, segment.end) };
+    textArea.value = saved.value;
+    transcriptSegments = saved.segments;
+    transcriptLogicalLength = saved.logicalLength;
+    fitTranscriptArea();
+    updatePlaybackAvailability();
+    return actual;
+  });
+  if (result.text !== "[12:34:56] [speaker_0] 元の本文" || result.t0 !== 4.25 || result.t1 !== 5.75 || result.body !== "元の本文") {
+    throw new Error("SPEAKER_LABEL_TIMESTAMP_E2E: label insertion changed timestamp or utterance text " + JSON.stringify(result));
+  }
+  console.log("SPEAKER_LABEL_TIMESTAMP_E2E_SUCCESS " + JSON.stringify(result));
+}
+
 async function verifyVideoChunkPlayback(page) {
   const result = await page.evaluate(async () => {
     const video = document.querySelector("#videoPreview");
@@ -525,6 +547,7 @@ async function startAndRecognize(page, label) {
     await verifySelectableSharing(page);
     await startAndRecognize(page, "ONLINE");
     await verifyFilePreviewAndTranscription(page);
+    await verifySpeakerLabelPreservesTimestamp(page);
     await verifyVideoChunkPlayback(page);
     await verifyTappedChunkPlayback(page);
     await startAndRecognize(page, "ONLINE_SECOND_SESSION");
