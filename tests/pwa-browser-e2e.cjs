@@ -159,6 +159,7 @@ async function verifyFileSettingsSteppers(page) {
 }
 
 
+// Check settings geometry at narrow, standard, tablet and short landscape sizes.
 async function verifyResponsiveSettingsLayout(page) {
   const viewports = [
     { width: 320, height: 720, label: "compact" },
