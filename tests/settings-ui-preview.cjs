@@ -76,7 +76,7 @@ const path = require("node:path");
   const dictionaryLayout = await dictionaryPage.evaluate(() => {
     const textarea = document.querySelector("#dictionaryEntries").getBoundingClientRect();
     const importButton = document.querySelector("#dictionaryAdd").getBoundingClientRect();
-    const correctionButton = document.querySelector("#dictionaryAddCorrection").getBoundingClientRect();
+    const nounButton = document.querySelector("#dictionaryExtractNouns").getBoundingClientRect();
     return {
       textareaWidth: Math.round(textarea.width),
       importButtonWidth: Math.round(importButton.width),
@@ -90,6 +90,24 @@ const path = require("node:path");
       dictionaryLayout.correctionButtonHeight < 44) {
     throw new Error("Dictionary action sizing is inconsistent: " + JSON.stringify(dictionaryLayout));
   }
+  await dictionaryPage.locator("#text").fill("神戸市の音声認識を確認します。神戸市で音声認識をテストします。");
+  await dictionaryPage.locator("#dictionaryExtractNouns").click();
+  const nounCandidateCount = await dictionaryPage.locator("#dictionaryNounCandidates input[type=checkbox]").count();
+  if (nounCandidateCount < 1) throw new Error("Japanese noun candidate extraction returned no candidates");
+  await dictionaryPage.locator("#dictionaryNounCandidates input[type=checkbox]").first().uncheck();
+  await dictionaryPage.locator("#dictionaryNounCandidates button").click();
+  const nounRegistration = await dictionaryPage.evaluate(() => JSON.parse(localStorage.getItem("vnnSettings") || "{}").dictionary || []);
+  if (!nounRegistration.length || nounRegistration.some(item => !item.word || item.reading !== "")) {
+    throw new Error("Noun candidate registration failed: " + JSON.stringify(nounRegistration));
+  }
+  await dictionaryPage.evaluate(() => {
+    const settings = JSON.parse(localStorage.getItem("vnnSettings") || "{}");
+    settings.dictionary = [];
+    localStorage.setItem("vnnSettings", JSON.stringify(settings));
+  });
+  await dictionaryPage.reload({ waitUntil: "domcontentloaded" });
+  await dictionaryPage.locator("#settingsBtn").click();
+  await dictionaryPage.locator('[data-settings-category="dictionary"]').click();
   await dictionaryPage.locator("#settingsBack").click();
   await dictionaryPage.locator('[data-settings-category="speakers"]').click();
   const speakerLayout = await dictionaryPage.evaluate(() => {
