@@ -360,7 +360,6 @@ async function ensureAsr(){
  }finally{asrStarting=null}
 }
 async function connectLivePcmSource(node,onPcm=null,mediaElement=null){
- activePcmMediaElement=mediaElement;
  if(!audioContext)audioContext=new AudioContext({latencyHint:"interactive"});
  if(node===videoSourceNode&&videoPlaybackConnected){
   try{node.disconnect(audioContext.destination)}catch(error){console.warn("Video playback output disconnect failed",error)}
@@ -368,6 +367,7 @@ async function connectLivePcmSource(node,onPcm=null,mediaElement=null){
  }
  if(audioContext.state==="suspended")await audioContext.resume();
  if(!pcmWorkletModulePromise){pcmWorkletModulePromise=audioContext.audioWorklet.addModule("./web/wasm/pcm-worklet.js").catch(error=>{pcmWorkletModulePromise=null;throw error})}await pcmWorkletModulePromise;
+ activePcmMediaElement=mediaElement;
  sourceNode=node;
  workletNode=new AudioWorkletNode(audioContext,"pcm-16k-processor",{numberOfInputs:1,numberOfOutputs:1,channelCount:1});
  const activeWorklet=workletNode;
