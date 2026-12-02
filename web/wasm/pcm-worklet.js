@@ -1,6 +1,6 @@
-// Converts browser input to mono 16 kHz Float32 PCM and emits 100 ms blocks.
+// Converts browser input to mono 16 kHz Float32 PCM and emits bounded 100 ms blocks.
 class Pcm16kProcessor extends AudioWorkletProcessor {
-  constructor(options) {
+  constructor() {
     super();
     this.ratio = sampleRate / 16000;
     this.phase = 0;
@@ -8,17 +8,57 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
     this.hasPrevious = false;
     this.block = new Float32Array(1600);
     this.used = 0;
+    this.sequence = 0;
+    this.inFlight = new Set();
+    this.pending = [];
+    this.maxInFlight = 4;
+    this.maxPending = 50;
+    this.flushRequested = false;
+    this.failed = false;
     this.port.onmessage = ({ data }) => {
-      if (data?.type !== "flush") return;
-      if (this.used > 0) {
-        const tail = this.block.slice(0, this.used);
-        this.used = 0;
-        this.port.postMessage({ type: "pcm", samples: tail }, [tail.buffer]);
+      if (data?.type === "ack") {
+        this.inFlight.delete(data.sequence);
+        this.drain();
+        return;
       }
-      this.port.postMessage({ type: "flushed" });
+      if (data?.type !== "flush") return;
+      this.flushRequested = true;
+      if (this.used > 0) {
+        this.enqueue(this.block.slice(0, this.used));
+        this.used = 0;
+      }
+      this.drain();
     };
   }
+  enqueue(samples) {
+    if (this.failed) return;
+    if (this.pending.length >= this.maxPending) {
+      this.failed = true;
+      this.pending.length = 0;
+      // Stop accepting new audio, but let already-transferred blocks ACK.
+      // The pending flush completes once those in-flight blocks are released.
+      this.flushRequested = true;
+      this.port.postMessage({ type: "overflow" });
+      this.drain();
+      return;
+    }
+    this.pending.push(samples);
+    this.drain();
+  }
+  drain() {
+    while (this.pending.length && this.inFlight.size < this.maxInFlight) {
+      const samples = this.pending.shift();
+      const sequence = this.sequence++;
+      this.inFlight.add(sequence);
+      this.port.postMessage({ type: "pcm", samples, sequence }, [samples.buffer]);
+    }
+    if (this.flushRequested && !this.pending.length && !this.inFlight.size) {
+      this.flushRequested = false;
+      this.port.postMessage({ type: "flushed" });
+    }
+  }
   process(inputs) {
+    if (this.failed) return true;
     const channels = inputs[0];
     if (!channels || !channels.length || !channels[0].length) return true;
     const length = channels[0].length;
@@ -38,7 +78,7 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
           const chunk = this.block;
           this.block = new Float32Array(1600);
           this.used = 0;
-          this.port.postMessage({ type: "pcm", samples: chunk }, [chunk.buffer]);
+          this.enqueue(chunk);
         }
         this.phase += this.ratio;
       }

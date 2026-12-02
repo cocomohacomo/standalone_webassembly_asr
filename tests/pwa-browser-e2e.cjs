@@ -178,14 +178,349 @@ async function verifyFilePreviewAndTranscription(page) {
   if (selected.kind !== "音声" || selected.audioHidden || !selected.videoHidden || !selected.enabled) {
     throw new Error("FILE_PREVIEW_E2E: audio file selection did not restore audio preview " + JSON.stringify(selected));
   }
+  await page.evaluate(() => {
+    window.__decodeAudioDataCalls = 0;
+    window.__originalDecodeAudioData = AudioContext.prototype.decodeAudioData;
+    AudioContext.prototype.decodeAudioData = function (...args) {
+      window.__decodeAudioDataCalls++;
+      return window.__originalDecodeAudioData.apply(this, args);
+    };
+  });
   await page.locator("#fileTranscribeBtn").click();
   await waitForTranscript(page, "AUDIO_FILE", previousText);
+  const decodeCalls = await page.evaluate(() => {
+    const calls = window.__decodeAudioDataCalls;
+    AudioContext.prototype.decodeAudioData = window.__originalDecodeAudioData;
+    return calls;
+  });
+  if (decodeCalls !== 0) {
+    throw new Error("FILE_TRANSCRIPTION_E2E: file transcription used whole-file decodeAudioData " + decodeCalls);
+  }
   await page.waitForFunction(() =>
     (document.querySelector("#statusText")?.textContent || "").includes("音声ファイルの文字起こしが完了しました"),
     undefined, { timeout: 240000 }
   );
   await page.waitForFunction(() => !document.querySelector("#fileTranscribeBtn")?.disabled, undefined, { timeout: 30000 });
+  await page.locator("#settingsBtn").click();
+  const beforeBackfill = await page.evaluate(() => ({
+    segments: transcriptSegments.map(segment => ({
+      t0: Number(segment.t0), t1: Number(segment.t1),
+      text: textArea.value.slice(Number(segment.start), Number(segment.end))
+    })),
+    speakerCount: Number(settings.speakerCount),
+    text: textArea.value
+  }));
+  if (!beforeBackfill.segments.length) throw new Error("SPEAKER_BACKFILL_E2E: no transcript segments to reprocess");
+  await page.evaluate(() => {
+    transcriptSegments.forEach(segment => { segment.speaker = ""; segment.speakerName = ""; });
+    window.__speakerBackfillCaptureTimes = [];
+    window.__speakerBackfillExpectedSpeakers = [];
+    window.__speakerBackfillOriginalPostMessage = asrWorker.postMessage;
+    asrWorker.postMessage = function (message, transfer) {
+      if (message?.type === "speaker-backfill" && message.segments?.[0]) {
+        window.__speakerBackfillCaptureTimes.push(Number(message.segments[0].t0));
+      }
+      if (message?.type === "speaker-backfill-start") {
+        window.__speakerBackfillExpectedSpeakers.push(Number(message.expectedSpeakers));
+      }
+      return window.__speakerBackfillOriginalPostMessage.call(this, message, transfer);
+    };
+    const checkbox = document.querySelector("#speakerDisplaySetting");
+    checkbox.checked = false;
+    window.__backfillDecodeAudioDataCalls = 0;
+    window.__backfillOriginalDecodeAudioData = AudioContext.prototype.decodeAudioData;
+    AudioContext.prototype.decodeAudioData = function (...args) {
+      window.__backfillDecodeAudioDataCalls++;
+      return window.__backfillOriginalDecodeAudioData.apply(this, args);
+    };
+  });
+  await page.locator("#speakerDisplaySetting").check();
+  await page.waitForFunction(() =>
+    (document.querySelector("#statusText")?.textContent || "").includes("既存チャンクの話者IDを更新しました"),
+    undefined, { timeout: 180000 }
+  );
+  const backfillDecodeCalls = await page.evaluate(() => {
+    const calls = window.__backfillDecodeAudioDataCalls;
+    AudioContext.prototype.decodeAudioData = window.__backfillOriginalDecodeAudioData;
+    return calls;
+  });
+  if (backfillDecodeCalls !== 0) {
+    throw new Error("SPEAKER_BACKFILL_E2E: speaker backfill used whole-file decodeAudioData " + backfillDecodeCalls);
+  }
+  const afterBackfill = await page.evaluate(() => {
+    asrWorker.postMessage = window.__speakerBackfillOriginalPostMessage;
+    return {
+      segments: transcriptSegments.map(segment => ({
+        t0: Number(segment.t0), t1: Number(segment.t1), speaker: segment.speaker || "",
+        text: textArea.value.slice(Number(segment.start), Number(segment.end))
+      })),
+      captureTimes: window.__speakerBackfillCaptureTimes,
+      expectedSpeakers: window.__speakerBackfillExpectedSpeakers
+    };
+  });
+  if (afterBackfill.segments.length !== beforeBackfill.segments.length ||
+      afterBackfill.segments.some((segment, index) =>
+        segment.t0 !== beforeBackfill.segments[index].t0 ||
+        segment.t1 !== beforeBackfill.segments[index].t1 ||
+        segment.text !== beforeBackfill.segments[index].text
+      )) {
+    throw new Error("SPEAKER_BACKFILL_E2E: speaker-only reprocessing changed transcript text or timestamps " +
+      JSON.stringify({ before: beforeBackfill.segments, after: afterBackfill.segments }));
+  }
+  if (!afterBackfill.segments.some(segment => segment.speaker)) {
+    throw new Error("SPEAKER_BACKFILL_E2E: no speaker IDs were attached to existing chunks");
+  }
+  const expectedCaptureStarts = beforeBackfill.segments.map(segment => Math.max(0, segment.t0 - 0.12));
+  if (!afterBackfill.captureTimes.length ||
+      afterBackfill.captureTimes.some(time => !expectedCaptureStarts.some(expected => Math.abs(time - expected) < 0.15))) {
+    throw new Error("SPEAKER_BACKFILL_E2E: segment-local PCM was not passed with its absolute media timestamp " +
+      JSON.stringify({ expectedCaptureStarts, actual: afterBackfill.captureTimes }));
+  }
+  if (!afterBackfill.expectedSpeakers.includes(beforeBackfill.speakerCount)) {
+    throw new Error("SPEAKER_BACKFILL_E2E: expected speaker count setting was not forwarded " +
+      JSON.stringify({ expected: beforeBackfill.speakerCount, actual: afterBackfill.expectedSpeakers }));
+  }
+  await page.locator("#settingsClose").click();
+  console.log("SPEAKER_BACKFILL_STREAM_E2E_SUCCESS " + JSON.stringify({
+    decodeAudioDataCalls: backfillDecodeCalls,
+    segmentCount: afterBackfill.segments.length,
+    labeledSegments: afterBackfill.segments.filter(segment => segment.speaker).length,
+    timestampsAndTextPreserved: true
+  }));
   console.log("FILE_TRANSCRIPTION_E2E_SUCCESS");
+}
+
+async function verifySpeakerBackfillChronologicalOrder(page) {
+  const result = await page.evaluate(() => {
+    const saved = transcriptSegments;
+    transcriptSegments = [
+      { t0: 30, t1: 31, speaker: "" },
+      { t0: 10, t1: 11, speaker: "" },
+      { t0: 20, t1: 21, speaker: "" }
+    ];
+    const ordered = getSpeakerBackfillTargets().map(item => item.id);
+    transcriptSegments = saved;
+    return ordered;
+  });
+  if (result.join(",") !== "1,2,0") {
+    throw new Error("SPEAKER_BACKFILL_ORDER_E2E: expected chronological order, got " + JSON.stringify(result));
+  }
+  console.log("SPEAKER_BACKFILL_ORDER_E2E_SUCCESS " + JSON.stringify(result));
+}
+
+async function verifySpeakerCaptureOverflowFails(page) {
+  const result = await page.evaluate(async () => {
+    const originalConnect = connectLivePcmSource;
+    const originalStop = stopLivePcm;
+    let cleanupCalled = false;
+    const media = {
+      currentTime: 0, duration: 5,
+      pause() {},
+      play() { return Promise.resolve(); },
+      addEventListener() {},
+      removeEventListener() {}
+    };
+    const expected = new Error("PCM queue limit exceeded");
+    connectLivePcmSource = async (_source, _onPcm, _media, onPcmError) => {
+      onPcmError(expected);
+    };
+    stopLivePcm = async () => { cleanupCalled = true; };
+    try {
+      let message = "";
+      try {
+        await captureSpeakerSegmentPcm(media, {}, { id: "overflow", t0: 0.12, t1: 1 });
+      } catch (error) {
+        message = error.message;
+      }
+      return { message, cleanupCalled };
+    } finally {
+      connectLivePcmSource = originalConnect;
+      stopLivePcm = originalStop;
+    }
+  });
+  if (result.message !== "PCM queue limit exceeded" || !result.cleanupCalled) {
+    throw new Error("SPEAKER_CAPTURE_OVERFLOW_E2E: overflow was not propagated/cleaned " + JSON.stringify(result));
+  }
+  console.log("SPEAKER_CAPTURE_OVERFLOW_E2E_SUCCESS " + JSON.stringify(result));
+}
+
+async function verifySpeakerBackfillLocksTranscriptEditing(page) {
+  const result = await page.evaluate(async () => {
+    const saved = {
+      audioBlob, audioUrl, audioContext, transcriptSegments, ensureAsr,
+      readOnly: textArea.readOnly, modeDisabled: document.querySelector("#modeToggle").disabled,
+      recorder, activeAudioSource, recordingFinalizing, fileTranscriptionRunning,
+      workletNode, speakerBackfillRunning
+    };
+    let rejectInitialization;
+    try {
+      audioBlob = new Blob(["test"], { type: "audio/webm" });
+      audioUrl = "blob:speaker-backfill-lock-test";
+      audioContext = { state: "running", resume: () => Promise.resolve() };
+      transcriptSegments = [{ t0: 1, t1: 2, speaker: "", labelStart: 0, labelEnd: 0 }];
+      ensureAsr = () => new Promise((_resolve, reject) => { rejectInitialization = reject; });
+      textArea.readOnly = false;
+      document.querySelector("#modeToggle").disabled = false;
+      recorder = null; activeAudioSource = null; recordingFinalizing = false;
+      fileTranscriptionRunning = false; workletNode = null; speakerBackfillRunning = false;
+      const pending = reprocessMissingSpeakers();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      const locked = textArea.readOnly && document.querySelector("#modeToggle").disabled;
+      rejectInitialization(new Error("intentional E2E cancellation"));
+      await pending;
+      return { locked, restored: !textArea.readOnly && !document.querySelector("#modeToggle").disabled };
+    } finally {
+      audioBlob = saved.audioBlob; audioUrl = saved.audioUrl; audioContext = saved.audioContext;
+      transcriptSegments = saved.transcriptSegments; ensureAsr = saved.ensureAsr;
+      textArea.readOnly = saved.readOnly; document.querySelector("#modeToggle").disabled = saved.modeDisabled;
+      recorder = saved.recorder; activeAudioSource = saved.activeAudioSource;
+      recordingFinalizing = saved.recordingFinalizing; fileTranscriptionRunning = saved.fileTranscriptionRunning;
+      workletNode = saved.workletNode; speakerBackfillRunning = saved.speakerBackfillRunning;
+    }
+  });
+  if (!result.locked || !result.restored) {
+    throw new Error("SPEAKER_BACKFILL_EDIT_LOCK_E2E: transcript edit lock/restore failed " + JSON.stringify(result));
+  }
+  console.log("SPEAKER_BACKFILL_EDIT_LOCK_E2E_SUCCESS " + JSON.stringify(result));
+}
+
+async function verifySpeakerBackfillMultiChunkOffsets(page) {
+  const result = await page.evaluate(() => {
+    const saved = {
+      value: textArea.value,
+      logicalLength: transcriptLogicalLength,
+      segments: JSON.parse(JSON.stringify(transcriptSegments)),
+      storedText: localStorage.getItem(TRANSCRIPT_KEY),
+      storedSegments: localStorage.getItem("vnnTranscriptSegments")
+    };
+    const original = "[00:00:01] alpha\n[00:00:02] beta\n[00:00:03] gamma";
+    try {
+      textArea.value = original;
+      transcriptLogicalLength = original.length;
+      transcriptSegments = [
+        { t0: 1, t1: 1.5, start: 11, end: 16, labelStart: 0, labelEnd: 11, speaker: "" },
+        { t0: 2, t1: 2.5, start: 28, end: 32, labelStart: 17, labelEnd: 28, speaker: "" },
+        { t0: 3, t1: 3.5, start: 44, end: 49, labelStart: 33, labelEnd: 44, speaker: "" }
+      ];
+      applySpeakerBackfill([
+        { id: "2", speaker: "S3" },
+        { id: "0", speaker: "S1" },
+        { id: "1", speaker: "S2" }
+      ]);
+      return {
+        text: textArea.value,
+        logicalLength: transcriptLogicalLength,
+        actualLength: textArea.value.length,
+        timestamps: transcriptSegments.map(segment => [segment.t0, segment.t1]),
+        rangesValid: transcriptSegments.every(segment =>
+          textArea.value.slice(segment.start, segment.end) ===
+          ["alpha", "beta", "gamma"][transcriptSegments.indexOf(segment)]
+        )
+      };
+    } finally {
+      textArea.value = saved.value;
+      transcriptLogicalLength = saved.logicalLength;
+      transcriptSegments = saved.segments;
+      if (transcriptPersistTimer) clearTimeout(transcriptPersistTimer);
+      transcriptPersistTimer = 0;
+      if (saved.storedText === null) localStorage.removeItem(TRANSCRIPT_KEY);
+      else localStorage.setItem(TRANSCRIPT_KEY, saved.storedText);
+      if (saved.storedSegments === null) localStorage.removeItem("vnnTranscriptSegments");
+      else localStorage.setItem("vnnTranscriptSegments", saved.storedSegments);
+    }
+  });
+  const expected = "[00:00:01] [S1] alpha\n[00:00:02] [S2] beta\n[00:00:03] [S3] gamma";
+  if (result.text !== expected || result.logicalLength !== result.actualLength ||
+      JSON.stringify(result.timestamps) !== JSON.stringify([[1, 1.5], [2, 2.5], [3, 3.5]]) ||
+      !result.rangesValid) {
+    throw new Error("SPEAKER_BACKFILL_MULTI_CHUNK_E2E: text/offset/timestamp integrity failed " + JSON.stringify(result));
+  }
+  console.log("SPEAKER_BACKFILL_MULTI_CHUNK_E2E_SUCCESS");
+}
+
+async function verifySpeakerLabelPreservesTimestamp(page) {
+  const result = await page.evaluate(() => {
+    const saved = {
+      value: textArea.value, segments: transcriptSegments, logicalLength: transcriptLogicalLength,
+      storedText: localStorage.getItem(TRANSCRIPT_KEY),
+      storedSegments: localStorage.getItem("vnnTranscriptSegments")
+    };
+    textArea.value = "[12:34:56] 元の本文";
+    transcriptLogicalLength = textArea.value.length;
+    transcriptSegments = [{ id: "timestamp-test", t0: 4.25, t1: 5.75, start: 11, end: 15, labelStart: 0, labelEnd: 11, speaker: "", speakerName: "" }];
+    applySpeakerBackfill([{ id: "0", speaker: "speaker_0" }]);
+    const segment = transcriptSegments[0];
+    const actual = { text: textArea.value, t0: segment.t0, t1: segment.t1, body: textArea.value.slice(segment.start, segment.end) };
+    textArea.value = saved.value;
+    transcriptSegments = saved.segments;
+    transcriptLogicalLength = saved.logicalLength;
+    if (saved.storedText === null) localStorage.removeItem(TRANSCRIPT_KEY);
+    else localStorage.setItem(TRANSCRIPT_KEY, saved.storedText);
+    if (saved.storedSegments === null) localStorage.removeItem("vnnTranscriptSegments");
+    else localStorage.setItem("vnnTranscriptSegments", saved.storedSegments);
+    fitTranscriptArea();
+    updatePlaybackAvailability();
+    return actual;
+  });
+  if (result.text !== "[12:34:56] [speaker_0] 元の本文" || result.t0 !== 4.25 || result.t1 !== 5.75 || result.body !== "元の本文") {
+    throw new Error("SPEAKER_LABEL_TIMESTAMP_E2E: label insertion changed timestamp or utterance text " + JSON.stringify(result));
+  }
+  console.log("SPEAKER_LABEL_TIMESTAMP_E2E_SUCCESS " + JSON.stringify(result));
+}
+
+async function verifyVideoPlaybackAudioRoute(page) {
+  const result = await page.evaluate(async () => {
+    const saved = { context: audioContext, source: videoSourceNode, connected: videoPlaybackConnected, promise: videoPlaybackConnectionPromise, worklet: workletNode, node: sourceNode };
+    const calls = [];
+    const fakeContext = { state: "suspended", destination: {}, resume: async function () { this.state = "running"; } };
+    const fakeSource = { connect(target) { calls.push(target); }, disconnect() { calls.push("disconnect"); } };
+    audioContext = fakeContext;
+    videoSourceNode = fakeSource;
+    videoPlaybackConnected = false;
+    videoPlaybackConnectionPromise = null;
+    workletNode = null;
+    sourceNode = null;
+    await ensureVideoPlaybackOutput();
+    const actual = { connected: videoPlaybackConnected, contextResumed: fakeContext.state === "running", destinationConnected: calls[0] === fakeContext.destination };
+    audioContext = saved.context; videoSourceNode = saved.source; videoPlaybackConnected = saved.connected;
+    videoPlaybackConnectionPromise = saved.promise; workletNode = saved.worklet; sourceNode = saved.node;
+    return actual;
+  });
+  if (!result.connected || !result.contextResumed || !result.destinationConnected) {
+    throw new Error("VIDEO_PLAYBACK_AUDIO_ROUTE_E2E: video source was not reconnected to audible output " + JSON.stringify(result));
+  }
+  console.log("VIDEO_PLAYBACK_AUDIO_ROUTE_E2E_SUCCESS " + JSON.stringify(result));
+}
+
+async function verifyVideoChunkPlayback(page) {
+  const result = await page.evaluate(async () => {
+    const video = document.querySelector("#videoPreview");
+    const original = { play: video.play, pause: video.pause, file: videoFile, audio: audioBlob, segments: transcriptSegments };
+    let time = 0, paused = true;
+    Object.defineProperty(video, "currentTime", { configurable: true, get: () => time, set: value => { time = Number(value); video.dispatchEvent(new Event("seeked")) } });
+    Object.defineProperty(video, "paused", { configurable: true, get: () => paused });
+    video.play = async () => { paused = false };
+    video.pause = () => { paused = true };
+    videoFile = new File(["video"], "fixture.mp4", { type: "video/mp4" });
+    audioBlob = null;
+    transcriptSegments = [{ id: "video-test", start: 0, end: 5, labelStart: 0, labelEnd: 0, t0: 1, t1: 2, speaker: "" }];
+    updatePlaybackAvailability();
+    await playTappedChunk(1);
+    const started = !video.paused && Math.abs(video.currentTime - 1) < 0.01;
+    stopChunkPlayback();
+    const cancelled = video.paused && chunkPlaybackEnd === null;
+    await playTappedChunk(1);
+    video.currentTime = 2.1;
+    video.dispatchEvent(new Event("timeupdate"));
+    const stopped = video.paused && chunkPlaybackEnd === null;
+    video.play = original.play; video.pause = original.pause;
+    delete video.currentTime; delete video.paused;
+    videoFile = original.file; audioBlob = original.audio; transcriptSegments = original.segments;
+    updatePlaybackAvailability();
+    return { started, cancelled, stopped };
+  });
+  if (!result.started || !result.cancelled || !result.stopped) throw new Error("VIDEO_CHUNK_PLAYBACK_E2E: video chunk did not start/stop " + JSON.stringify(result));
+  console.log("VIDEO_CHUNK_PLAYBACK_E2E_SUCCESS " + JSON.stringify(result));
 }
 
 async function verifyTranscriptModeControls(page) {
@@ -454,6 +789,13 @@ async function startAndRecognize(page, label) {
     await verifySelectableSharing(page);
     await startAndRecognize(page, "ONLINE");
     await verifyFilePreviewAndTranscription(page);
+    await verifySpeakerLabelPreservesTimestamp(page);
+    await verifySpeakerBackfillChronologicalOrder(page);
+    await verifySpeakerCaptureOverflowFails(page);
+    await verifySpeakerBackfillLocksTranscriptEditing(page);
+    await verifySpeakerBackfillMultiChunkOffsets(page);
+    await verifyVideoPlaybackAudioRoute(page);
+    await verifyVideoChunkPlayback(page);
     await verifyTappedChunkPlayback(page);
     await startAndRecognize(page, "ONLINE_SECOND_SESSION");
 
