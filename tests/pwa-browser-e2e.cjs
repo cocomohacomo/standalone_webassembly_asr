@@ -202,6 +202,14 @@ async function verifyFilePreviewAndTranscription(page) {
   );
   await page.waitForFunction(() => !document.querySelector("#fileTranscribeBtn")?.disabled, undefined, { timeout: 30000 });
   await page.locator("#settingsBtn").click();
+  const beforeBackfill = await page.evaluate(() => ({
+    segments: transcriptSegments.map(segment => ({
+      t0: Number(segment.t0), t1: Number(segment.t1),
+      text: textArea.value.slice(Number(segment.start), Number(segment.end))
+    })),
+    text: textArea.value
+  }));
+  if (!beforeBackfill.segments.length) throw new Error("SPEAKER_BACKFILL_E2E: no transcript segments to reprocess");
   await page.evaluate(() => {
     transcriptSegments.forEach(segment => { segment.speaker = ""; segment.speakerName = ""; });
     const checkbox = document.querySelector("#speakerDisplaySetting");
@@ -226,8 +234,32 @@ async function verifyFilePreviewAndTranscription(page) {
   if (backfillDecodeCalls !== 0) {
     throw new Error("SPEAKER_BACKFILL_E2E: speaker backfill used whole-file decodeAudioData " + backfillDecodeCalls);
   }
+  const afterBackfill = await page.evaluate(() => ({
+    segments: transcriptSegments.map(segment => ({
+      t0: Number(segment.t0), t1: Number(segment.t1), speaker: segment.speaker || "",
+      text: textArea.value.slice(Number(segment.start), Number(segment.end))
+    })),
+    text: textArea.value
+  }));
+  if (afterBackfill.segments.length !== beforeBackfill.segments.length ||
+      afterBackfill.segments.some((segment, index) =>
+        segment.t0 !== beforeBackfill.segments[index].t0 ||
+        segment.t1 !== beforeBackfill.segments[index].t1 ||
+        segment.text !== beforeBackfill.segments[index].text
+      )) {
+    throw new Error("SPEAKER_BACKFILL_E2E: speaker-only reprocessing changed transcript text or timestamps " +
+      JSON.stringify({ before: beforeBackfill.segments, after: afterBackfill.segments }));
+  }
+  if (!afterBackfill.segments.some(segment => segment.speaker)) {
+    throw new Error("SPEAKER_BACKFILL_E2E: no speaker IDs were attached to existing chunks");
+  }
   await page.locator("#settingsClose").click();
-  console.log("SPEAKER_BACKFILL_STREAM_E2E_SUCCESS decodeAudioDataCalls=" + backfillDecodeCalls);
+  console.log("SPEAKER_BACKFILL_STREAM_E2E_SUCCESS " + JSON.stringify({
+    decodeAudioDataCalls: backfillDecodeCalls,
+    segmentCount: afterBackfill.segments.length,
+    labeledSegments: afterBackfill.segments.filter(segment => segment.speaker).length,
+    timestampsAndTextPreserved: true
+  }));
   console.log("FILE_TRANSCRIPTION_E2E_SUCCESS");
 }
 
