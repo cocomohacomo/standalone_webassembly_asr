@@ -295,7 +295,7 @@ function workerMessage({data}){
  if(data.type==="log")return;
  if(data.type==="audio-ack"){workletNode?.port.postMessage({type:"ack",sequence:data.sequence});return;}
  if(data.type==="flushed"){if(pendingAsrFlush?.worker===asrWorker){const error=asrOperationError;asrOperationError=null;if(error)pendingAsrFlush.reject(error);else pendingAsrFlush.resolve()}return}
- if(data.type==="error"){const error=new Error(data.message||"ASR worker failed");asrOperationError=error;if(pendingAsrFlush?.worker===asrWorker)pendingAsrFlush.reject(error);status("ASRエラー: "+error.message);console.error(error);return}
+ if(data.type==="error"){if(data.sequence!==undefined)workletNode?.port.postMessage({type:"ack",sequence:data.sequence});const error=new Error(data.message||"ASR worker failed");asrOperationError=error;if(pendingAsrFlush?.worker===asrWorker)pendingAsrFlush.reject(error);status("ASRエラー: "+error.message);console.error(error);return}
  if(data.type==="options-effective"){try{const parsed=JSON.parse(data.options);console.info("ASR effective options",parsed);status("ASR設定を読み込みました")}catch(error){console.error("ASR option diagnostic parse failed",data.options,error);status("ASR設定の診断に失敗しました")}return;}
  if(data.type==="model-file-ready"){status("モデル準備 "+data.completed+"/"+data.total+"："+data.path.split("/").pop(),true);return}
  if(data.type==="model-cache-hit"){status("端末内モデルを復元中… "+data.path.split("/").pop(),true);return}
@@ -655,7 +655,9 @@ function isPlayableSegment(segment){
 function updatePlaybackCursor(){const media=getPlaybackMedia();playToggle.classList.toggle("is-playing",!!media&&!media.paused)}
 function stopChunkPlayback(){
  playbackRequestId++;chunkPlaybackEnd=null;
- if(!audioEl.paused)audioEl.pause();
+ for(const media of [audioEl,$("#videoPreview")])if(media&&!media.paused)media.pause();
+ if(playbackFrame)cancelAnimationFrame(playbackFrame);
+ playbackFrame=0;
  updatePlaybackCursor();
 }
 function getPlaybackMedia(){return audioBlob?audioEl:(videoFile?$("#videoPreview"):null)}
