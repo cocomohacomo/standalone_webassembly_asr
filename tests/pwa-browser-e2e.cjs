@@ -393,7 +393,7 @@ async function verifySpeakerBackfillMultiChunkOffsets(page) {
       storedText: localStorage.getItem(TRANSCRIPT_KEY),
       storedSegments: localStorage.getItem("vnnTranscriptSegments")
     };
-    const original = "[00:00:01] alpha\\n[00:00:02] beta\\n[00:00:03] gamma";
+    const original = "[00:00:01] alpha\n[00:00:02] beta\n[00:00:03] gamma";
     try {
       textArea.value = original;
       transcriptLogicalLength = original.length;
@@ -429,7 +429,7 @@ async function verifySpeakerBackfillMultiChunkOffsets(page) {
       else localStorage.setItem("vnnTranscriptSegments", saved.storedSegments);
     }
   });
-  const expected = "[00:00:01] [S1] alpha\\n[00:00:02] [S2] beta\\n[00:00:03] [S3] gamma";
+  const expected = "[00:00:01] [S1] alpha\n[00:00:02] [S2] beta\n[00:00:03] [S3] gamma";
   if (result.text !== expected || result.logicalLength !== result.actualLength ||
       JSON.stringify(result.timestamps) !== JSON.stringify([[1, 1.5], [2, 2.5], [3, 3.5]]) ||
       !result.rangesValid) {
