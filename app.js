@@ -173,7 +173,7 @@ async function captureSpeakerSegmentPcm(media,source,segment){
  if(!(end>start))return null;
  media.pause();await waitForMediaSeek(media,start);
  const actualStart=media.currentTime,parts=[];
- await connectLivePcmSource(source,samples=>parts.push(samples));
+ await connectLivePcmSource(source,samples=>parts.push(samples),media);
  try{
   await new Promise((resolve,reject)=>{
    let settled=false;
@@ -355,7 +355,7 @@ async function ensureAsr(){
   throw error;
  }finally{asrStarting=null}
 }
-async function connectLivePcmSource(node,onPcm=null){
+async function connectLivePcmSource(node,onPcm=null,mediaElement=null){
  if(!audioContext)audioContext=new AudioContext({latencyHint:"interactive"});
  if(audioContext.state==="suspended")await audioContext.resume();
  if(!pcmWorkletModulePromise){pcmWorkletModulePromise=audioContext.audioWorklet.addModule("./web/wasm/pcm-worklet.js").catch(error=>{pcmWorkletModulePromise=null;throw error})}await pcmWorkletModulePromise;
@@ -364,7 +364,7 @@ async function connectLivePcmSource(node,onPcm=null){
  const activeWorklet=workletNode;
  activeWorklet.port.onmessage=({data})=>{
   if(data.type==="flushed"){pendingPcmFlush?.();pendingPcmFlush=null;return}
-  if(data.type==="overflow"){asrOperationError=new Error("PCM queue limit exceeded");status("音声処理が追いつきません。録音・再生を停止してください");if(recorder?.state==="recording")stopBtn.click();return}
+  if(data.type==="overflow"){asrOperationError=new Error("PCM queue limit exceeded");status("音声処理が追いつきません。録音・再生を停止してください");try{mediaElement?.pause()}catch(error){console.warn("Backpressure media pause failed",error)}if(recorder?.state==="recording")stopBtn.click();return}
   if(data.type!=="pcm")return;
   const samples=data.samples;
   if(onPcm){try{onPcm(samples)}finally{activeWorklet.port.postMessage({type:"ack",sequence:data.sequence})}return}
@@ -547,7 +547,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
    const fileMedia=new Audio();
    fileMedia.preload="auto";fileMedia.src=audioUrl;
    const fileSource=audioContext.createMediaElementSource(fileMedia);
-   await connectLivePcmSource(fileSource);
+   await connectLivePcmSource(fileSource,null,fileMedia);
    try{
     await new Promise((resolve,reject)=>{
      let settled=false;
@@ -568,7 +568,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
   if(!audioContext||audioContext.state==="closed")audioContext=new AudioContext({latencyHint:"interactive"});
   video.currentTime=0;
   if(!videoSourceNode)videoSourceNode=audioContext.createMediaElementSource(video);
-  await connectLivePcmSource(videoSourceNode);
+  await connectLivePcmSource(videoSourceNode,null,video);
   await new Promise((resolve,reject)=>{
    video.onended=resolve;
    video.onerror=()=>reject(new Error("動画の再生に失敗しました"));
