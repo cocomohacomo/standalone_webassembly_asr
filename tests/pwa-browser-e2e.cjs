@@ -308,6 +308,42 @@ async function verifySpeakerBackfillChronologicalOrder(page) {
   console.log("SPEAKER_BACKFILL_ORDER_E2E_SUCCESS " + JSON.stringify(result));
 }
 
+async function verifySpeakerCaptureOverflowFails(page) {
+  const result = await page.evaluate(async () => {
+    const originalConnect = connectLivePcmSource;
+    const originalStop = stopLivePcm;
+    let cleanupCalled = false;
+    const media = {
+      currentTime: 0, duration: 5,
+      pause() {},
+      play() { return Promise.resolve(); },
+      addEventListener() {},
+      removeEventListener() {}
+    };
+    const expected = new Error("PCM queue limit exceeded");
+    connectLivePcmSource = async (_source, _onPcm, _media, onPcmError) => {
+      onPcmError(expected);
+    };
+    stopLivePcm = async () => { cleanupCalled = true; };
+    try {
+      let message = "";
+      try {
+        await captureSpeakerSegmentPcm(media, {}, { id: "overflow", t0: 0.12, t1: 1 });
+      } catch (error) {
+        message = error.message;
+      }
+      return { message, cleanupCalled };
+    } finally {
+      connectLivePcmSource = originalConnect;
+      stopLivePcm = originalStop;
+    }
+  });
+  if (result.message !== "PCM queue limit exceeded" || !result.cleanupCalled) {
+    throw new Error("SPEAKER_CAPTURE_OVERFLOW_E2E: overflow was not propagated/cleaned " + JSON.stringify(result));
+  }
+  console.log("SPEAKER_CAPTURE_OVERFLOW_E2E_SUCCESS " + JSON.stringify(result));
+}
+
 async function verifySpeakerLabelPreservesTimestamp(page) {
   const result = await page.evaluate(() => {
     const saved = {
@@ -661,6 +697,7 @@ async function startAndRecognize(page, label) {
     await verifyFilePreviewAndTranscription(page);
     await verifySpeakerLabelPreservesTimestamp(page);
     await verifySpeakerBackfillChronologicalOrder(page);
+    await verifySpeakerCaptureOverflowFails(page);
     await verifyVideoPlaybackAudioRoute(page);
     await verifyVideoChunkPlayback(page);
     await verifyTappedChunkPlayback(page);
