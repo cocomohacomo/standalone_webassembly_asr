@@ -94,7 +94,6 @@ const path = require("node:path");
   await dictionaryPage.locator("#dictionaryExtractNouns").click();
   const nounCandidateCount = await dictionaryPage.locator("#dictionaryNounCandidates input[type=checkbox]").count();
   if (nounCandidateCount < 1) throw new Error("Japanese noun candidate extraction returned no candidates");
-  await dictionaryPage.locator("#dictionaryNounCandidates input[type=checkbox]").first().uncheck();
   await dictionaryPage.locator("#dictionaryNounCandidates button").click();
   const nounRegistration = await dictionaryPage.evaluate(() => JSON.parse(localStorage.getItem("vnnSettings") || "{}").dictionary || []);
   if (!nounRegistration.length || nounRegistration.some(item => !item.word || item.reading !== "")) {
