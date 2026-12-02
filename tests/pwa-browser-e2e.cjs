@@ -204,6 +204,34 @@ async function verifyFilePreviewAndTranscription(page) {
   console.log("FILE_TRANSCRIPTION_E2E_SUCCESS");
 }
 
+async function verifyVideoChunkPlayback(page) {
+  const result = await page.evaluate(async () => {
+    const video = document.querySelector("#videoPreview");
+    const original = { play: video.play, pause: video.pause, file: videoFile, audio: audioBlob, segments: transcriptSegments };
+    let time = 0, paused = true;
+    Object.defineProperty(video, "currentTime", { configurable: true, get: () => time, set: value => { time = Number(value) } });
+    Object.defineProperty(video, "paused", { configurable: true, get: () => paused });
+    video.play = async () => { paused = false };
+    video.pause = () => { paused = true };
+    videoFile = new File(["video"], "fixture.mp4", { type: "video/mp4" });
+    audioBlob = null;
+    transcriptSegments = [{ id: "video-test", start: 0, end: 5, labelStart: 0, labelEnd: 0, t0: 1, t1: 2, speaker: "" }];
+    updatePlaybackAvailability();
+    await playTappedChunk(1);
+    const started = !video.paused && Math.abs(video.currentTime - 1) < 0.01;
+    video.currentTime = 2.1;
+    video.dispatchEvent(new Event("timeupdate"));
+    const stopped = video.paused && chunkPlaybackEnd === null;
+    video.play = original.play; video.pause = original.pause;
+    delete video.currentTime; delete video.paused;
+    videoFile = original.file; audioBlob = original.audio; transcriptSegments = original.segments;
+    updatePlaybackAvailability();
+    return { started, stopped };
+  });
+  if (!result.started || !result.stopped) throw new Error("VIDEO_CHUNK_PLAYBACK_E2E: video chunk did not start/stop " + JSON.stringify(result));
+  console.log("VIDEO_CHUNK_PLAYBACK_E2E_SUCCESS " + JSON.stringify(result));
+}
+
 async function verifyTranscriptModeControls(page) {
   const initial = await page.evaluate(() => ({
     fixed: getComputedStyle(document.querySelector("#modeToggle").parentElement).position,
@@ -470,6 +498,7 @@ async function startAndRecognize(page, label) {
     await verifySelectableSharing(page);
     await startAndRecognize(page, "ONLINE");
     await verifyFilePreviewAndTranscription(page);
+    await verifyVideoChunkPlayback(page);
     await verifyTappedChunkPlayback(page);
     await startAndRecognize(page, "ONLINE_SECOND_SESSION");
 
