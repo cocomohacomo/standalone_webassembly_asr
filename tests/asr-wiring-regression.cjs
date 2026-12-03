@@ -46,6 +46,7 @@ assert.match(app, /async function sendOfflinePcm\(samples\)/);
 assert.match(app, /async function decodeAudioBlobAt16k\(blob\)/);
 assert.match(app, /await transcribeDecodedAudioBuffer\(decodedAudio\)/);
 assert.match(app, /pendingOfflinePcmAcks\.get\(data\.sequence\)/);
+assert.ok(app.indexOf("enrollmentChunks.push(block.subarray") < app.indexOf("worker.postMessage({type:\"audio\",samples:block"), "offline enrollment must copy PCM before transfer detaches its buffer");
 assert.match(worker, /AUDIO_SCRATCH_SAMPLES = 16000/);
 assert.match(worklet, /processorOptions\.blockSamples/);
 assert.match(app, /video\.playbackRate=1/);
