@@ -559,12 +559,12 @@ function updateFilePlaybackRate(mediaElement,queued){
  if(!mediaElement?._vnnFileTranscription)return;
  const current=Number(mediaElement.playbackRate)||1;
  let target=4;
- if(queued>=44)target=1;
- else if(queued>=36)target=1.5;
- else if(queued>=28)target=2;
- else if(queued>=22)target=2.5;
- else if(queued>=16)target=3;
- else if(queued>=12)target=3.5;
+ if(queued>=44)target=0.75;
+ else if(queued>=36)target=1;
+ else if(queued>=28)target=1.5;
+ else if(queued>=22)target=2;
+ else if(queued>=16)target=2.5;
+ else if(queued>=12)target=3;
  else if(queued>=8)target=3.5;
  if(Math.abs(target-current)<0.001)return;
  try{
