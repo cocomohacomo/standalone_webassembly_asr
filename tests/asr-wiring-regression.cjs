@@ -36,10 +36,14 @@ assert.match(serviceWorker, /fetch\(request, \{ cache: "no-cache" \}\)/);
 const worklet = fs.readFileSync("web/wasm/pcm-worklet.js", "utf8");
 assert.match(worklet, /reportBacklog\(\)[\s\S]*?type: "backlog", queued: this\.pending\.length \+ this\.inFlight\.size/);
 assert.match(worklet, /this\.reportBacklog\(\)/);
-assert.match(app, /function updateVideoPlaybackRate\(mediaElement,queued\)/);
-assert.match(app, /data\.type==="backlog"\)\{updateVideoPlaybackRate/);
-for (const rate of ["0.25", "0.35", "0.5", "0.7", "0.85"]) assert.ok(app.includes("target="+rate), "missing adaptive rate "+rate);
-assert.match(app, /mediaElement\.preservesPitch=true/);
+assert.match(app, /function updateFilePlaybackRate\(mediaElement,queued\)/);
+assert.match(app, /data\.type==="backlog"\)\{updateFilePlaybackRate/);
+for (const rate of ["1", "1.5", "2", "2.5", "3", "3.5", "4", "4.5"]) assert.ok(app.includes("target="+rate), "missing adaptive rate "+rate);
+assert.match(app, /mediaElement\.preservesPitch=false/);
+assert.match(app, /blockSamples:options\.blockSamples\|\|1600/);
+assert.match(app, /blockSamples:16000,maxPending:50/);
+assert.match(worker, /AUDIO_SCRATCH_SAMPLES = 16000/);
+assert.match(worklet, /processorOptions\.blockSamples/);
 assert.match(app, /video\.playbackRate=1/);
 
 // Exercise the queue telemetry and playback-rate controller, not just their source shape.
@@ -54,8 +58,8 @@ function extractFunction(source, signature) {
   }
   throw new Error("unterminated function " + signature);
 }
-const video = { playbackRate: 1, preservesPitch: false };
-const rateFunction = extractFunction(app, "function updateVideoPlaybackRate(");
+const video = { playbackRate: 1, preservesPitch: true, _vnnFileTranscription: true };
+const rateFunction = extractFunction(app, "function updateFilePlaybackRate(");
 const rateContext = {
   videoFile: { name: "fixture.mp4" },
   $: () => video,
@@ -63,11 +67,11 @@ const rateContext = {
   console
 };
 const updateRate = vm.runInNewContext(rateFunction + "; updateVideoPlaybackRate", rateContext);
-updateRate(video, 32);
-assert.equal(video.playbackRate, 0.25, "large backlog should slow video before overflow");
-assert.equal(video.preservesPitch, true, "video slowdown must preserve pitch");
+updateRate(video, 44);
+assert.equal(video.playbackRate, 1, "large backlog should slow file media before overflow");
+assert.equal(video.preservesPitch, false, "file transcription should avoid pitch-preserving time stretch");
 updateRate(video, 0);
-assert.equal(video.playbackRate, 1, "video should recover to normal speed when backlog drains");
+assert.equal(video.playbackRate, 4.5, "file media should recover to library-target speed when backlog drains");
 
 let Processor;
 const workletContext = {
@@ -86,9 +90,14 @@ vm.runInNewContext(worklet, workletContext);
 const processor = new Processor();
 processor.process([[new Float32Array(48000)]]);
 let backlog = processor.port.messages.filter(message => message.type === "backlog").at(-1);
-assert.equal(backlog.queued, 10, "one second of 48 kHz PCM should produce ten 100 ms blocks");
+assert.equal(backlog.queued, 10, "default live mode should produce ten 100 ms blocks");
 processor.port.onmessage({ data: { type: "ack", sequence: 0 } });
 backlog = processor.port.messages.filter(message => message.type === "backlog").at(-1);
 assert.equal(backlog.queued, 9, "worker acknowledgements should reduce reported backlog");
+const fileProcessor = new Processor({ processorOptions: { blockSamples: 16000, maxPending: 50 } });
+fileProcessor.process([[new Float32Array(48000)]]);
+const fileBlocks = fileProcessor.port.messages.filter(message => message.type === "pcm");
+assert.equal(fileBlocks.length, 1, "file mode should emit one 1-second block instead of ten 100 ms messages");
+assert.equal(fileBlocks[0].samples.length, 16000, "file mode block should match the enlarged WASM scratch buffer");
 
 console.log("ASR_WIRING_REGRESSION_SUCCESS");
