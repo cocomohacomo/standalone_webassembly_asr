@@ -22,7 +22,7 @@ assert.match(deleteCase, /await persistVoiceprints\(\)/);
 
 // WASM wrappers normalize error state rather than exposing stale/empty errors.
 assert.match(exportsCpp, /int EngineResult\(int rc,const char\* fallback\)/);
-for (const name of ["rename_speaker", "delete_voiceprint", "label_speaker", "merge_speakers", "relabel", "voiceprint_save"]) {
+for (const name of ["rename_speaker", "voiceprint_delete", "label_speaker", "merge_speakers", "relabel", "voiceprint_save"]) {
   assert.match(exportsCpp, new RegExp("EngineResult\\([^;]*" + name));
 }
 
