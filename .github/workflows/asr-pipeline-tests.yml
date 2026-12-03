@@ -32,6 +32,8 @@ jobs:
           node --check tests/pcm-resampler.cjs
       - name: Test resampling sample rate and anti-aliasing
         run: node tests/pcm-resampler.cjs
+      - name: Test cross-layer ASR wiring invariants
+        run: node tests/asr-wiring-regression.cjs
       - name: Verify raw microphone capture constraints
         run: |
           node - <<'NODE'
