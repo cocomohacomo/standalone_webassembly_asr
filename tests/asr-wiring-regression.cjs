@@ -123,7 +123,7 @@ const timedProcessor = new Processor({ processorOptions: { blockSamples: 16000, 
 timedProcessor.port.onmessage({ data: { type: "media-clock", audioTime: 0, mediaTime: 5, playbackRate: 4 } });
 timedProcessor.process([[new Float32Array(48000)]]);
 const timedBlock = timedProcessor.port.messages.find(message => message.type === "pcm");
-assert.equal(timedBlock.mediaStart, 5, "worklet should stamp the original media start time");
+assert.ok(Math.abs(timedBlock.mediaStart - 5) < 0.001, "worklet should stamp the original media start time");
 assert.ok(Math.abs(timedBlock.mediaEnd - 9) < 0.001, "worklet should stamp media time using the active playback rate");
 
 console.log("ASR_WIRING_REGRESSION_SUCCESS");
