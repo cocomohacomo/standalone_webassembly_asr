@@ -47,6 +47,9 @@ assert.match(app, /async function decodeAudioBlobAt16k\(blob\)/);
 assert.match(app, /await transcribeDecodedAudioBuffer\(decodedAudio\)/);
 assert.match(app, /pendingOfflinePcmAcks\.get\(data\.sequence\)/);
 assert.match(app, /filePcmTimeline\.push\(\{pcmStart,pcmEnd:pcmStart\+duration,mediaStart:/);
+assert.match(app, /type:"media-clock",audioTime:audioContext\.currentTime/);
+assert.match(app, /Number\.isFinite\(data\.mediaStart\)/);
+assert.match(worklet, /this\.mediaClock\.mediaTime/);
 assert.match(app, /event\.t0=mapFilePcmTime\(event\.t0\)/);
 assert.match(app, /event\.t1=mapFilePcmTime\(event\.t1\)/);
 assert.ok(app.indexOf("enrollmentChunks.push(block.subarray") < app.indexOf("worker.postMessage({type:\"audio\",samples:block"), "offline enrollment must copy PCM before transfer detaches its buffer");
@@ -99,7 +102,8 @@ const workletContext = {
   sampleRate: 48000,
   Float32Array,
   Float64Array,
-  Math
+  Math,
+  currentFrame: 0
 };
 vm.runInNewContext(worklet, workletContext);
 const processor = new Processor();
@@ -114,5 +118,12 @@ fileProcessor.process([[new Float32Array(48000)]]);
 const fileBlocks = fileProcessor.port.messages.filter(message => message.type === "pcm");
 assert.equal(fileBlocks.length, 1, "file mode should emit one 1-second block instead of ten 100 ms messages");
 assert.equal(fileBlocks[0].samples.length, 16000, "file mode block should match the enlarged WASM scratch buffer");
+fileProcessor.port.onmessage({ data: { type: "media-clock", audioTime: 0, mediaTime: 5, playbackRate: 4 } });
+const timedProcessor = new Processor({ processorOptions: { blockSamples: 16000, maxPending: 50 } });
+timedProcessor.port.onmessage({ data: { type: "media-clock", audioTime: 0, mediaTime: 5, playbackRate: 4 } });
+timedProcessor.process([[new Float32Array(48000)]]);
+const timedBlock = timedProcessor.port.messages.find(message => message.type === "pcm");
+assert.equal(timedBlock.mediaStart, 5, "worklet should stamp the original media start time");
+assert.ok(Math.abs(timedBlock.mediaEnd - 9) < 0.001, "worklet should stamp media time using the active playback rate");
 
 console.log("ASR_WIRING_REGRESSION_SUCCESS");
