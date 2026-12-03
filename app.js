@@ -484,6 +484,24 @@ async function ensureAsr(){
   throw error;
  }finally{asrStarting=null}
 }
+function updateVideoPlaybackRate(mediaElement,queued){
+ if(!videoFile||mediaElement!==$("#videoPreview"))return;
+ const current=Number(mediaElement.playbackRate)||1;
+ let target=current;
+ if(queued>=32)target=0.25;
+ else if(queued>=24)target=0.35;
+ else if(queued>=16)target=0.5;
+ else if(queued>=10)target=0.7;
+ else if(queued>=6)target=0.85;
+ else if(queued<=3)target=1;
+ if(Math.abs(target-current)<0.001)return;
+ try{
+  mediaElement.playbackRate=target;
+  if("preservesPitch" in mediaElement)mediaElement.preservesPitch=true;
+  else if("webkitPreservesPitch" in mediaElement)mediaElement.webkitPreservesPitch=true;
+  status(target<1?"ASR処理に合わせて動画速度を調整中（"+target.toFixed(2)+"倍速）…":"動画音声をリアルタイム認識中…",true);
+ }catch(error){console.warn("Adaptive video playback-rate update failed",error)}
+}
 async function connectLivePcmSource(node,onPcm=null,mediaElement=null,onPcmError=null){
  if(!audioContext)audioContext=new AudioContext({latencyHint:"interactive"});
  if(node===videoSourceNode&&videoPlaybackConnected){
@@ -498,6 +516,7 @@ async function connectLivePcmSource(node,onPcm=null,mediaElement=null,onPcmError
  const activeWorklet=workletNode;
  activeWorklet.port.onmessage=({data})=>{
   if(data.type==="flushed"){pendingPcmFlush?.();pendingPcmFlush=null;return}
+  if(data.type==="backlog"){updateVideoPlaybackRate(mediaElement,Number(data.queued)||0);return}
   if(data.type==="overflow"){const error=new Error("PCM queue limit exceeded");asrOperationError=error;try{onPcmError?.(error)}catch(callbackError){console.warn("PCM overflow callback failed",callbackError)}status("音声処理が追いつきません。録音・再生を停止してください");try{mediaElement?.pause()}catch(error){console.warn("Backpressure media pause failed",error)}if(recorder?.state==="recording")stopBtn.click();return}
   if(data.type!=="pcm")return;
   const samples=data.samples;
@@ -544,6 +563,7 @@ async function stopLivePcm({flushAsr=true}={}){
  activePcmMediaElement=null;
  silentNode=null;workletNode=null;sourceNode=null;
  if(flushAsr&&asrReady){status("録音停止: ASRが最後の認識結果を確定しています…",true);try{await waitForAsrFlush()}catch(error){flushError=flushError||error}}
+ if(activePcmMediaElement===document.querySelector("#videoPreview")){try{activePcmMediaElement.playbackRate=1}catch(error){console.warn("Video playback-rate reset failed",error)}}
  try{activeWorklet?.port.close();if(audioContext&&audioContext.state==="running")await audioContext.suspend()}catch(error){console.warn("PCM context suspend failed",error)}
  if(flushError)throw flushError;
 }
@@ -691,7 +711,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
   }
   resetTranscriptPlaybackSegments();discardPlaybackAudio();enrollmentChunks=[];enrollmentSamples=0;
   if(!audioContext||audioContext.state==="closed")audioContext=new AudioContext({latencyHint:"interactive"});
-  video.currentTime=0;
+  video.currentTime=0;video.playbackRate=1;
   if(!videoSourceNode)videoSourceNode=audioContext.createMediaElementSource(video);
   await connectLivePcmSource(videoSourceNode,null,video);
   await new Promise((resolve,reject)=>{
@@ -710,7 +730,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
  }finally{
   fileTranscriptionRunning=false;
   button.disabled=false;$("#openAudioFromSettings").disabled=false;
-  video.onended=null;video.onerror=null;video.onpause=null;
+  video.onended=null;video.onerror=null;video.onpause=null;video.playbackRate=1;
  }
 });
 
