@@ -398,6 +398,25 @@ function applySpeakerBackfill(results){
  persistTranscript();updatePlaybackAvailability();
 }
 
+function applySpeakerLabelToTranscript(data){
+ const t0=Number(data.t0),t1=Number(data.t1);
+ const seg=transcriptSegments.find(item=>Math.abs(Number(item.t0)-t0)<0.03&&Math.abs(Number(item.t1)-t1)<0.03);
+ if(!seg)return false;
+ const speaker=String(data.speaker??data.id??"").trim();
+ const speakerName=String(data.speakerName??data.name??"").trim();
+ const label=settings.speakerDisplay?(speakerName?"["+speakerName+"] ":speaker?"["+speaker+"] ":""):"";
+ const oldEnd=seg.end,oldLength=seg.labelEnd-seg.labelStart,delta=label.length-oldLength;
+ internalTranscriptUpdate=true;
+ try{
+  textArea.setRangeText(label,seg.labelStart,seg.labelEnd,"preserve");
+  seg.labelEnd=seg.labelStart+label.length;seg.start+=delta;seg.end+=delta;
+  transcriptLogicalLength+=delta;seg.speaker=speaker;seg.speakerName=speakerName;
+  for(const item of transcriptSegments){
+   if(item!==seg&&item.start>=oldEnd){item.start+=delta;item.end+=delta;item.labelStart+=delta;item.labelEnd+=delta}
+  }
+ }finally{internalTranscriptUpdate=false}
+ persistTranscript();updatePlaybackAvailability();return true;
+}
 function workerMessage({data}){
  if(data.type==="log")return;
  if(data.type==="audio-ack"){workletNode?.port.postMessage({type:"ack",sequence:data.sequence});return;}
@@ -411,14 +430,14 @@ function workerMessage({data}){
  if(data.type==="speaker-profiles"){try{speakerProfiles=JSON.parse(data.profiles||"[]");renderSpeakerProfiles()}catch(e){console.warn(e)}return}
  if(data.type==="speaker-enrolled"){try{speakerProfiles=JSON.parse(data.profiles||"[]");renderSpeakerProfiles();asrWorker?.postMessage({type:"speaker-save"})}catch{}status("声紋を登録しました ("+data.added+" サンプル)");return}
  if(data.type==="speaker-saved"){status("声紋を暗号化して端末に保存しました");return}
- if(data.type==="speaker-labeled"){status("選択区間の話者ラベルを更新しました");return}
+ if(data.type==="speaker-labeled"){applySpeakerLabelToTranscript(data);status("選択区間の話者ラベルを更新しました");return}
  if(data.type==="speaker-relabeled"){status("会議全体の話者ラベルを再判定しました");return}
  if(data.type==="speaker-merged"){status("話者を統合しました");return}
  if(data.type==="speaker-capabilities"&&(!data.diarization||!data.voiceprint)){status("話者識別機能を初期化できませんでした");return}
  if(data.type==="ready"){asrReady=true;markModelSetupReady();asrWorker?.postMessage({type:"speaker-profiles"});status("日本語音声認識・話者識別の準備完了");return}
  if(data.type==="asr-event"){
   const event=data.event||{};
-  if(event.type===9){const seg=transcriptSegments.find(x=>Math.abs(x.t0-Number(event.t0))<0.03&&Math.abs(x.t1-Number(event.t1))<0.03);if(seg){const label=settings.speakerDisplay?(event.speakerName?"["+event.speakerName+"] ":event.speaker?"["+event.speaker+"] ":""):"";const oldLength=seg.labelEnd-seg.labelStart;internalTranscriptUpdate=true;textArea.setRangeText(label,seg.labelStart,seg.labelEnd,"preserve");const delta=label.length-oldLength;seg.labelEnd=seg.labelStart+label.length;seg.start+=delta;seg.end+=delta;seg.speaker=event.speaker||"";seg.speakerName=event.speakerName||"";for(const item of transcriptSegments){if(item!==seg&&item.start>=seg.end-delta){item.start+=delta;item.end+=delta;item.labelStart+=delta;item.labelEnd+=delta}}internalTranscriptUpdate=false;persistTranscript()}return}
+  if(event.type===9){applySpeakerLabelToTranscript(event);return}
   if(event.type===8){status("複数話者の重なりを検出しました");return}
   if(event.text&&event.text.trim()){
     if(event.type===2){const stamp=settings.timestamps?"["+new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit",second:"2-digit"})+"] ":"";const speakerId=String(event.speaker??"").trim();const speakerName=event.speakerStatus==="identified"?String(event.speakerName||""):"";const speakerLabel=settings.speakerDisplay?(speakerName?"["+speakerName+"] ":speakerId?"["+speakerId+"] ":""):"";const recognizedText=normalizeTranscriptText(event.text).trim();enqueueTranscriptUtterance(stamp,speakerLabel,recognizedText,event)}
