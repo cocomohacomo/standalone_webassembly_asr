@@ -46,6 +46,9 @@ assert.match(app, /async function sendOfflinePcm\(samples\)/);
 assert.match(app, /async function decodeAudioBlobAt16k\(blob\)/);
 assert.match(app, /await transcribeDecodedAudioBuffer\(decodedAudio\)/);
 assert.match(app, /pendingOfflinePcmAcks\.get\(data\.sequence\)/);
+assert.match(app, /filePcmTimeline\.push\(\{pcmStart,pcmEnd:pcmStart\+duration,mediaStart,mediaEnd\}\)/);
+assert.match(app, /event\.t0=mapFilePcmTime\(event\.t0\)/);
+assert.match(app, /event\.t1=mapFilePcmTime\(event\.t1\)/);
 assert.ok(app.indexOf("enrollmentChunks.push(block.subarray") < app.indexOf("worker.postMessage({type:\"audio\",samples:block"), "offline enrollment must copy PCM before transfer detaches its buffer");
 assert.match(worker, /AUDIO_SCRATCH_SAMPLES = 16000/);
 assert.match(worklet, /processorOptions\.blockSamples/);
@@ -72,6 +75,13 @@ const rateContext = {
   console
 };
 const updateRate = vm.runInNewContext(rateFunction + "; updateFilePlaybackRate", rateContext);
+const mapFunction = extractFunction(app, "function mapFilePcmTime(");
+const mapTime = vm.runInNewContext(mapFunction + "; mapFilePcmTime", {
+  filePcmTimelineActive: true,
+  filePcmTimeline: [{ pcmStart: 0, pcmEnd: 1, mediaStart: 2, mediaEnd: 6 }]
+});
+assert.equal(mapTime(0.5), 4, "accelerated playback timestamps must map back to original media time");
+
 updateRate(video, 44);
 assert.equal(video.playbackRate, 0.75, "large backlog should slow file media before overflow");
 assert.equal(video.preservesPitch, true, "accelerated file playback must preserve speech pitch");
