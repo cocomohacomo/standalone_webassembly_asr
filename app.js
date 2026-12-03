@@ -826,6 +826,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
   try{if(workletNode)await stopLivePcm()}catch(cleanupError){console.warn("Audio pipeline cleanup failed",cleanupError)}
   status("ファイルの文字起こしに失敗しました: "+(error.message||"処理エラー"));
  }finally{
+  filePcmTimelineActive=false;filePcmTimeline=[];filePcmSampleCursor=0;
   fileTranscriptionRunning=false;
   button.disabled=false;$("#openAudioFromSettings").disabled=false;
   video.onended=null;video.onerror=null;video.onpause=null;video.playbackRate=1;video._vnnFileTranscription=false;filePcmTimelineActive=false;filePcmTimeline=[];filePcmSampleCursor=0;
