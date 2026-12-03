@@ -52,10 +52,12 @@ function render(rate, frequency, seconds = 1) {
 
 for (const rate of [44100, 48000]) {
   const passband = render(rate, 1000);
+  const nearNyquist = render(rate, 8100);
   const stopband = render(rate, 10000);
   assert.ok(Math.abs(passband.length - 16000) <= 1, rate + " Hz output sample count " + passband.length);
   const rms = values => Math.sqrt(values.slice(500, -500).reduce((sum, value) => sum + value * value, 0) / (values.length - 1000));
   assert.ok(rms(passband) > 0.45, rate + " Hz passband RMS " + rms(passband));
-  assert.ok(rms(stopband) < 0.025, rate + " Hz alias RMS " + rms(stopband));
+  assert.ok(rms(nearNyquist) < 0.005, rate + " Hz near-Nyquist alias RMS " + rms(nearNyquist));
+  assert.ok(rms(stopband) < 0.005, rate + " Hz stopband alias RMS " + rms(stopband));
 }
 console.log("PCM_RESAMPLER_TEST_SUCCESS rates=44100,48000 passband=1kHz stopband=10kHz");
