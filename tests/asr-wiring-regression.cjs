@@ -46,7 +46,7 @@ assert.match(app, /async function sendOfflinePcm\(samples\)/);
 assert.match(app, /async function decodeAudioBlobAt16k\(blob\)/);
 assert.match(app, /await transcribeDecodedAudioBuffer\(decodedAudio\)/);
 assert.match(app, /pendingOfflinePcmAcks\.get\(data\.sequence\)/);
-assert.match(app, /filePcmTimeline\.push\(\{pcmStart,pcmEnd:pcmStart\+duration,mediaStart:/);
+assert.match(app, /filePcmTimeline\.push\(\{pcmStart,pcmEnd:pcmStart\+duration,mediaStart,mediaEnd\}\)/);
 assert.match(app, /type:"media-clock",audioTime:audioContext\.currentTime/);
 assert.match(app, /Number\.isFinite\(data\.mediaStart\)/);
 assert.match(worklet, /this\.mediaClock\.mediaTime/);
