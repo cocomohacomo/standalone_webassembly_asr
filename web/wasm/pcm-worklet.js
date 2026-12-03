@@ -24,6 +24,7 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
       if (data?.type === "ack") {
         this.inFlight.delete(data.sequence);
         this.drain();
+        this.reportBacklog();
         return;
       }
       if (data?.type !== "flush") return;
@@ -83,6 +84,10 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
     }
     this.pending.push(samples);
     this.drain();
+    this.reportBacklog();
+  }
+  reportBacklog() {
+    this.port.postMessage({ type: "backlog", queued: this.pending.length + this.inFlight.size });
   }
   drain() {
     while (this.pending.length && this.inFlight.size < this.maxInFlight) {
