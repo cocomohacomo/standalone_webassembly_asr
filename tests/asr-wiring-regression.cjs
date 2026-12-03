@@ -38,7 +38,7 @@ assert.match(worklet, /reportBacklog\(\)[\s\S]*?type: "backlog", queued: this\.p
 assert.match(worklet, /this\.reportBacklog\(\)/);
 assert.match(app, /function updateFilePlaybackRate\(mediaElement,queued\)/);
 assert.match(app, /data\.type==="backlog"\)\{updateFilePlaybackRate/);
-for (const rate of ["1", "1.5", "2", "2.5", "3", "3.5", "4"]) assert.ok(app.includes("target="+rate), "missing adaptive rate "+rate);
+for (const rate of ["0.75", "1", "1.5", "2", "2.5", "3", "3.5", "4"]) assert.ok(app.includes("target="+rate), "missing adaptive rate "+rate);
 assert.match(app, /mediaElement\.preservesPitch=false/);
 assert.match(app, /blockSamples:options\.blockSamples\|\|1600/);
 assert.match(app, /blockSamples:16000,maxPending:50/);
@@ -62,7 +62,7 @@ function extractFunction(source, signature) {
   }
   throw new Error("unterminated function " + signature);
 }
-const video = { playbackRate: 1, preservesPitch: true, _vnnFileTranscription: true };
+const video = { playbackRate: 4, preservesPitch: true, _vnnFileTranscription: true };
 const rateFunction = extractFunction(app, "function updateFilePlaybackRate(");
 const rateContext = {
   videoFile: { name: "fixture.mp4" },
