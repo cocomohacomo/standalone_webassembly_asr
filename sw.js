@@ -46,7 +46,7 @@ self.addEventListener("fetch", (event) => {
   // Offline launches still fall back to the last successfully cached response.
   if (request.mode === "navigate" || NETWORK_FIRST_DESTINATIONS.has(request.destination)) {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: "no-cache" })
         .then(async (response) => {
           if (response.ok && response.type === "basic") {
             const copy = response.clone();
