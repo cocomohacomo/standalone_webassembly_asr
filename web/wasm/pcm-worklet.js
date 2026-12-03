@@ -2,8 +2,9 @@
 // Downsampling uses a causal windowed-sinc FIR to suppress frequencies that would
 // alias above the 8 kHz Nyquist limit of the ASR input.
 class Pcm16kProcessor extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options) {
     super();
+    const processorOptions = options?.processorOptions || {};
     this.ratio = sampleRate / 16000;
     this.phase = 0;
     this.previous = 0;
@@ -11,13 +12,14 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
     this.filter = this.createLowPass(this.ratio);
     this.history = new Float32Array(this.filter.length);
     this.historyWrite = 0;
-    this.block = new Float32Array(1600);
+    this.blockSamples = Math.max(1600, Math.min(16000, Math.floor(Number(processorOptions.blockSamples) || 1600)));
+    this.block = new Float32Array(this.blockSamples);
     this.used = 0;
     this.sequence = 0;
     this.inFlight = new Set();
     this.pending = [];
     this.maxInFlight = 4;
-    this.maxPending = 50;
+    this.maxPending = Math.max(4, Math.min(100, Math.floor(Number(processorOptions.maxPending) || 50)));
     this.flushRequested = false;
     this.failed = false;
     this.port.onmessage = ({ data }) => {
@@ -65,9 +67,9 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
   }
   emit(sample) {
     this.block[this.used++] = sample;
-    if (this.used === this.block.length) {
+    if (this.used === this.blockSamples) {
       const chunk = this.block;
-      this.block = new Float32Array(1600);
+      this.block = new Float32Array(this.blockSamples);
       this.used = 0;
       this.enqueue(chunk);
     }
