@@ -454,6 +454,10 @@ async function sendOfflinePcm(samples){
  for(let offset=0;offset<samples.length;offset+=chunkSize){
   if(asrOperationError)throw asrOperationError;
   const block=samples.slice(offset,Math.min(samples.length,offset+chunkSize));
+  if(enrollmentSamples<ENROLLMENT_MAX_SAMPLES){
+   const keep=Math.min(block.length,ENROLLMENT_MAX_SAMPLES-enrollmentSamples);
+   if(keep>0){enrollmentChunks.push(block.subarray(0,keep).slice());enrollmentSamples+=keep}
+  }
   const sequence=offlinePcmSequence++;
   const ack=new Promise((resolve,reject)=>{
    const pending={resolve,reject,timer:0};
@@ -467,10 +471,6 @@ async function sendOfflinePcm(samples){
   try{worker.postMessage({type:"audio",samples:block,sequence},[block.buffer])}
   catch(error){const pending=pendingOfflinePcmAcks.get(sequence);if(pending){clearTimeout(pending.timer);pendingOfflinePcmAcks.delete(sequence);pending.reject(error)}}
   await ack;
-  if(enrollmentSamples<ENROLLMENT_MAX_SAMPLES){
-   const keep=Math.min(block.length,ENROLLMENT_MAX_SAMPLES-enrollmentSamples);
-   if(keep>0){enrollmentChunks.push(block.subarray(0,keep).slice());enrollmentSamples+=keep}
-  }
  }
 }
 async function decodeAudioBlobAt16k(blob){
