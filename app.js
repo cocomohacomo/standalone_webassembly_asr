@@ -500,7 +500,7 @@ async function transcribeAudioByFastPlayback(){
  if(!audioUrl)throw new Error("音声ファイルの再生URLがありません");
  if(!audioContext||audioContext.state==="closed")audioContext=new AudioContext({latencyHint:"interactive"});
  const fileMedia=new Audio();
- fileMedia.preload="auto";fileMedia.src=audioUrl;fileMedia._vnnFileTranscription=true;fileMedia.playbackRate=4;fileMedia.preservesPitch=false;fileMedia.webkitPreservesPitch=false;
+ fileMedia.preload="auto";fileMedia.src=audioUrl;fileMedia._vnnFileTranscription=true;fileMedia.playbackRate=4;fileMedia.preservesPitch=true;fileMedia.webkitPreservesPitch=true;
  const fileSource=audioContext.createMediaElementSource(fileMedia);
  await connectLivePcmSource(fileSource,null,fileMedia,null,{blockSamples:16000,maxPending:50});
  try{
@@ -569,8 +569,8 @@ function updateFilePlaybackRate(mediaElement,queued){
  if(Math.abs(target-current)<0.001)return;
  try{
   mediaElement.playbackRate=target;
-  if("preservesPitch" in mediaElement)mediaElement.preservesPitch=false;
-  else if("webkitPreservesPitch" in mediaElement)mediaElement.webkitPreservesPitch=false;
+  if("preservesPitch" in mediaElement)mediaElement.preservesPitch=true;
+  else if("webkitPreservesPitch" in mediaElement)mediaElement.webkitPreservesPitch=true;
   status("ファイル音声をASR処理速度に合わせて解析中（"+target.toFixed(1)+"倍速）…",true);
  }catch(error){console.warn("Adaptive file playback-rate update failed",error)}
 }
@@ -784,7 +784,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
   }
   resetTranscriptPlaybackSegments();discardPlaybackAudio();enrollmentChunks=[];enrollmentSamples=0;
   if(!audioContext||audioContext.state==="closed")audioContext=new AudioContext({latencyHint:"interactive"});
-  video.currentTime=0;video._vnnFileTranscription=true;video.playbackRate=4;video.preservesPitch=false;video.webkitPreservesPitch=false;
+  video.currentTime=0;video._vnnFileTranscription=true;video.playbackRate=4;video.preservesPitch=true;video.webkitPreservesPitch=true;
   if(!videoSourceNode)videoSourceNode=audioContext.createMediaElementSource(video);
   await connectLivePcmSource(videoSourceNode,null,video,null,{blockSamples:16000,maxPending:50});
   await new Promise((resolve,reject)=>{
