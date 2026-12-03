@@ -719,6 +719,28 @@ async function verifyTranscriptInsertionOrder(page) {
   console.log("TRANSCRIPT_INSERTION_E2E_SUCCESS");
 }
 
+async function verifyServiceWorkerShellRevision(page) {
+  const state = await page.evaluate(async () => {
+    const names = await caches.keys();
+    const current = await caches.open("voice-memo-shell-v40");
+    const requests = await current.keys();
+    const paths = requests.map(request => new URL(request.url).pathname);
+    return {
+      controller: !!navigator.serviceWorker?.controller,
+      names,
+      hasApp: paths.some(path => path.endsWith("/app.js")),
+      hasWorker: paths.some(path => path.endsWith("/web/wasm/asr-worker.js")),
+      hasAudioSource: paths.some(path => path.endsWith("/web/audio/audio-source.js"))
+    };
+  });
+  if (!state.controller || !state.names.includes("voice-memo-shell-v40") ||
+      state.names.includes("voice-memo-shell-v39") || !state.hasApp ||
+      !state.hasWorker || !state.hasAudioSource) {
+    throw new Error("SERVICE_WORKER_SHELL_E2E: stale or incomplete shell cache " + JSON.stringify(state));
+  }
+  console.log("SERVICE_WORKER_SHELL_E2E_SUCCESS " + JSON.stringify(state));
+}
+
 async function verifyFloatingPlaybackButton(page) {
   const result = await page.evaluate(() => {
     const button = document.querySelector("#playToggle");
