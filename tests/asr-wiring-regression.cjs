@@ -38,10 +38,14 @@ assert.match(worklet, /reportBacklog\(\)[\s\S]*?type: "backlog", queued: this\.p
 assert.match(worklet, /this\.reportBacklog\(\)/);
 assert.match(app, /function updateFilePlaybackRate\(mediaElement,queued\)/);
 assert.match(app, /data\.type==="backlog"\)\{updateFilePlaybackRate/);
-for (const rate of ["1", "1.5", "2", "2.5", "3", "3.5", "4", "4.5"]) assert.ok(app.includes("target="+rate), "missing adaptive rate "+rate);
+for (const rate of ["1", "1.5", "2", "2.5", "3", "3.5", "4"]) assert.ok(app.includes("target="+rate), "missing adaptive rate "+rate);
 assert.match(app, /mediaElement\.preservesPitch=false/);
 assert.match(app, /blockSamples:options\.blockSamples\|\|1600/);
 assert.match(app, /blockSamples:16000,maxPending:50/);
+assert.match(app, /async function sendOfflinePcm\(samples\)/);
+assert.match(app, /async function decodeAudioBlobAt16k\(blob\)/);
+assert.match(app, /await transcribeDecodedAudioBuffer\(decodedAudio\)/);
+assert.match(app, /pendingOfflinePcmAcks\.get\(data\.sequence\)/);
 assert.match(worker, /AUDIO_SCRATCH_SAMPLES = 16000/);
 assert.match(worklet, /processorOptions\.blockSamples/);
 assert.match(app, /video\.playbackRate=1/);
@@ -71,7 +75,7 @@ updateRate(video, 44);
 assert.equal(video.playbackRate, 1, "large backlog should slow file media before overflow");
 assert.equal(video.preservesPitch, false, "file transcription should avoid pitch-preserving time stretch");
 updateRate(video, 0);
-assert.equal(video.playbackRate, 4.5, "file media should recover to library-target speed when backlog drains");
+assert.equal(video.playbackRate, 4, "file media should recover to library-target speed when backlog drains");
 
 let Processor;
 const workletContext = {
