@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const vm = require("node:vm");
 
 const app = fs.readFileSync("app.js", "utf8");
 const worker = fs.readFileSync("web/wasm/asr-worker.js", "utf8");
@@ -40,5 +41,54 @@ assert.match(app, /data\.type==="backlog"\)\{updateVideoPlaybackRate/);
 for (const rate of ["0.25", "0.35", "0.5", "0.7", "0.85"]) assert.ok(app.includes("target="+rate), "missing adaptive rate "+rate);
 assert.match(app, /mediaElement\.preservesPitch=true/);
 assert.match(app, /video\.playbackRate=1/);
+
+// Exercise the queue telemetry and playback-rate controller, not just their source shape.
+function extractFunction(source, signature) {
+  const start = source.indexOf(signature);
+  assert.notEqual(start, -1, "missing function " + signature);
+  const open = source.indexOf("{", start);
+  let depth = 0;
+  for (let i = open; i < source.length; i++) {
+    if (source[i] === "{") depth++;
+    else if (source[i] === "}" && --depth === 0) return source.slice(start, i + 1);
+  }
+  throw new Error("unterminated function " + signature);
+}
+const video = { playbackRate: 1, preservesPitch: false };
+const rateFunction = extractFunction(app, "function updateVideoPlaybackRate(");
+const rateContext = {
+  videoFile: { name: "fixture.mp4" },
+  $: () => video,
+  status: () => {},
+  console
+};
+const updateRate = vm.runInNewContext(rateFunction + "; updateVideoPlaybackRate", rateContext);
+updateRate(video, 32);
+assert.equal(video.playbackRate, 0.25, "large backlog should slow video before overflow");
+assert.equal(video.preservesPitch, true, "video slowdown must preserve pitch");
+updateRate(video, 0);
+assert.equal(video.playbackRate, 1, "video should recover to normal speed when backlog drains");
+
+let Processor;
+const workletContext = {
+  AudioWorkletProcessor: class {
+    constructor() {
+      this.port = { messages: [], postMessage(message) { this.messages.push(message); }, onmessage: null };
+    }
+  },
+  registerProcessor: (_name, processor) => { Processor = processor; },
+  sampleRate: 48000,
+  Float32Array,
+  Float64Array,
+  Math
+};
+vm.runInNewContext(worklet, workletContext);
+const processor = new Processor();
+processor.process([[new Float32Array(48000)]]);
+let backlog = processor.port.messages.filter(message => message.type === "backlog").at(-1);
+assert.equal(backlog.queued, 10, "one second of 48 kHz PCM should produce ten 100 ms blocks");
+processor.port.onmessage({ data: { type: "ack", sequence: 0 } });
+backlog = processor.port.messages.filter(message => message.type === "backlog").at(-1);
+assert.equal(backlog.queued, 9, "worker acknowledgements should reduce reported backlog");
 
 console.log("ASR_WIRING_REGRESSION_SUCCESS");
