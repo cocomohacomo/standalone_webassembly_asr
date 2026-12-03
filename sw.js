@@ -1,4 +1,4 @@
-const CACHE_NAME = "voice-memo-shell-v34";
+const CACHE_NAME = "voice-memo-shell-v39";
 const APP_SHELL = [
   "./",
   "./index.html",

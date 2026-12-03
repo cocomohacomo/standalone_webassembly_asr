@@ -110,6 +110,9 @@ async function verifyTappedChunkPlayback(page) {
 
 async function verifyFileSettingsSteppers(page) {
   await page.locator("#settingsBtn").click();
+  await page.locator('[data-settings-category="recognition"]').click();
+  await page.locator("#settingsBack").click();
+  await page.locator('[data-settings-category="recognition"]').click();
   const order = await page.evaluate(() => {
     const before = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     return {
@@ -127,18 +130,138 @@ async function verifyFileSettingsSteppers(page) {
   const candidate = page.locator("#maxPaths"), speakers = page.locator("#speakerCountSetting");
   const beforeCandidate = Number(await candidate.inputValue()), beforeSpeakers = Number(await speakers.inputValue());
   await page.locator("#maxPathsPlus").click();
+  await page.locator("#settingsBack").click();
+  await page.locator('[data-settings-category="speakers"]').click();
   await page.locator("#speakerCountPlus").click();
-  const increased = { candidate: Number(await candidate.inputValue()), speakers: Number(await speakers.inputValue()) };
+  const increased = await page.evaluate(() => ({
+    candidate: Number(document.querySelector("#maxPaths").value),
+    speakers: Number(document.querySelector("#speakerCountSetting").value),
+    speakerSetting: Number(settings.speakerCount)
+  }));
+  await page.locator("#settingsBack").click();
+  await page.locator('[data-settings-category="recognition"]').click();
   await page.locator("#maxPathsMinus").click();
+  await page.locator("#settingsBack").click();
+  await page.locator('[data-settings-category="speakers"]').click();
   await page.locator("#speakerCountMinus").click();
-  const persisted = await page.evaluate(() => JSON.parse(localStorage.getItem("vnnSettings") || "{}"));
-  if (increased.candidate !== beforeCandidate + 1 || increased.speakers !== beforeSpeakers + 1 ||
+  const persisted = await page.evaluate(() => ({
+    ...JSON.parse(localStorage.getItem("vnnSettings") || "{}"),
+    liveSpeakerSetting: Number(settings.speakerCount)
+  }));
+  if (increased.candidate !== beforeCandidate + 1 || increased.speakers !== beforeSpeakers + 1 || increased.speakerSetting !== beforeSpeakers + 1 ||
       Number(await candidate.inputValue()) !== beforeCandidate || Number(await speakers.inputValue()) !== beforeSpeakers ||
-      String(persisted.maxPaths) !== String(beforeCandidate) || Number(persisted.speakerCount) !== beforeSpeakers) {
+      String(persisted.maxPaths) !== String(beforeCandidate) || Number(persisted.speakerCount) !== beforeSpeakers ||
+      persisted.liveSpeakerSetting !== beforeSpeakers) {
     throw new Error("SETTINGS_STEPPER_E2E: values did not increment/decrement/persist " + JSON.stringify({ beforeCandidate, beforeSpeakers, increased, persisted }));
   }
   await page.locator("#settingsClose").click();
   console.log("SETTINGS_STEPPER_E2E_SUCCESS " + JSON.stringify(order));
+}
+
+
+// Check settings geometry at narrow, standard, tablet and short landscape sizes.
+async function verifyResponsiveSettingsLayout(page) {
+  const viewports = [
+    { width: 320, height: 720, label: "compact" },
+    { width: 360, height: 800, label: "small" },
+    { width: 390, height: 844, label: "standard" },
+    { width: 430, height: 932, label: "large" },
+    { width: 768, height: 1024, label: "tablet" },
+    { width: 667, height: 375, label: "landscape" }
+  ];
+  const categories = ["top", "audio", "transcription", "recognition", "dictionary", "speakers"];
+  await page.locator("#settingsBtn").click();
+  for (const viewport of viewports) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    for (const category of categories) {
+      if (category === "top") {
+        if (!await page.locator("#settingsTopView").isVisible()) {
+          await page.locator("#settingsBack").click();
+        }
+      } else {
+        if (await page.locator("#settingsBack").isVisible()) await page.locator("#settingsBack").click();
+        await page.locator('[data-settings-category="' + category + '"]').click();
+      }
+      const result = await page.evaluate(() => {
+        const sheet = document.querySelector("#settingsSheet");
+        const panel = document.querySelector("#settingsPanel");
+        const active = category => category === "top"
+          ? document.querySelector("#settingsTopView")
+          : document.querySelector('[data-settings-view="' + category + '"]');
+        const visible = [...document.querySelectorAll("#settingsSheet button, #settingsSheet input, #settingsSheet select, #settingsSheet textarea")]
+          .filter(node => !node.closest("[hidden]") && node.getClientRects().length);
+        const bounds = visible.map(node => {
+          const rect = node.getBoundingClientRect();
+          return { id: node.id || node.textContent.trim().slice(0, 16), left: rect.left, right: rect.right, width: rect.width };
+        });
+        return {
+          viewportWidth: innerWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          sheetWidth: sheet.clientWidth,
+          sheetScrollWidth: sheet.scrollWidth,
+          panelVisible: getComputedStyle(panel).display !== "none",
+          sheetHeight: sheet.clientHeight,
+          sheetScrollHeight: sheet.scrollHeight,
+          badBounds: bounds.filter(rect => rect.left < sheet.getBoundingClientRect().left - 1 || rect.right > sheet.getBoundingClientRect().right + 1),
+          headerHeight: document.querySelector(".settings-head").getBoundingClientRect().height
+        };
+      });
+      if (!result.panelVisible || result.documentWidth > viewport.width + 1 ||
+          result.sheetScrollWidth > result.sheetWidth + 1 || result.badBounds.length) {
+        throw new Error("SETTINGS_RESPONSIVE_E2E: layout overflow at " + viewport.label + "/" + category + " " + JSON.stringify(result));
+      }
+      if (result.headerHeight < 44) {
+        throw new Error("SETTINGS_RESPONSIVE_E2E: header/touch target collapsed at " + viewport.label + "/" + category + " " + JSON.stringify(result));
+      }
+    }
+    console.log("SETTINGS_RESPONSIVE_VIEWPORT_OK " + viewport.label + " " + viewport.width + "x" + viewport.height);
+  }
+  if (await page.locator("#settingsBack").isVisible()) await page.locator("#settingsBack").click();
+  await page.locator("#settingsClose").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  console.log("SETTINGS_RESPONSIVE_E2E_SUCCESS viewport_matrix=" + viewports.length + " categories=" + categories.length);
+}
+
+async function verifySettingsCategoryNavigationAndDictionary(page) {
+  await page.locator("#settingsBtn").click();
+  const top = await page.evaluate(() => ({
+    title: document.querySelector("#settingsTitle")?.textContent,
+    frequent: ["#audioInputModeSetting", "#timestampSetting", "#speakerDisplaySetting", "#saveAudioSetting", "#vadSensitivity"].every(selector => {
+      const node = document.querySelector(selector);
+      return !!node && !node.closest("[hidden]");
+    }),
+    categories: [...document.querySelectorAll("[data-settings-category]")].map(node => node.dataset.settingsCategory)
+  }));
+  if (top.title !== "設定" || !top.frequent ||
+      ["audio", "transcription", "recognition", "dictionary", "speakers"].some(key => !top.categories.includes(key))) {
+    throw new Error("SETTINGS_CATEGORY_E2E: top view is incomplete " + JSON.stringify(top));
+  }
+  await page.locator('[data-settings-category="dictionary"]').click();
+  const dictionaryVisible = await page.locator("#dictionaryEntries").isVisible();
+  if (!dictionaryVisible) throw new Error("SETTINGS_CATEGORY_E2E: dictionary detail did not open");
+  await page.locator("#dictionaryEntries").fill("檸檬　れもん　レモン、Lemon\n珈琲 こーひー コーヒー,Coffee\n不正行");
+  await page.locator("#dictionaryAdd").click();
+  const imported = await page.evaluate(() => ({
+    dictionary: settings.dictionary.filter(item => ["檸檬", "珈琲"].includes(item.word)),
+    status: document.querySelector("#dictionaryImportStatus")?.textContent,
+    persisted: JSON.parse(localStorage.getItem("vnnSettings") || "{}").dictionary || []
+  }));
+  const lemon = imported.dictionary.find(item => item.word === "檸檬");
+  const coffee = imported.dictionary.find(item => item.word === "珈琲");
+  if (!lemon || lemon.reading !== "れもん" || lemon.variants.join("|") !== "レモン|Lemon" ||
+      !coffee || coffee.reading !== "こーひー" || coffee.variants.join("|") !== "コーヒー|Coffee" ||
+      !imported.status.includes("2件を登録") || !imported.status.includes("3行目") ||
+      !imported.persisted.some(item => item.word === "檸檬")) {
+    throw new Error("DICTIONARY_BULK_IMPORT_E2E: parser or persistence failed " + JSON.stringify(imported));
+  }
+  await page.locator("#settingsBack").click();
+  const backToTop = await page.locator("#settingsTopView").isVisible();
+  await page.locator('[data-settings-category="transcription"]').click();
+  const transcriptionVisible = await page.locator("#insertPositionSetting").isVisible();
+  await page.locator("#settingsBack").click();
+  await page.locator("#settingsClose").click();
+  if (!backToTop || !transcriptionVisible) throw new Error("SETTINGS_CATEGORY_E2E: back navigation failed");
+  console.log("SETTINGS_CATEGORY_DICTIONARY_E2E_SUCCESS " + JSON.stringify({top, imported: imported.status}));
 }
 
 async function verifyFilePreviewAndTranscription(page) {
@@ -783,6 +906,8 @@ async function startAndRecognize(page, label) {
     await page.reload({ waitUntil: "networkidle" });
     await verifyFloatingPlaybackButton(page);
     await verifyFileSettingsSteppers(page);
+    await verifyResponsiveSettingsLayout(page);
+    await verifySettingsCategoryNavigationAndDictionary(page);
     await verifyTranscriptModeControls(page);
     await verifyTranscriptInsertionOrder(page);
     await verifySystemAudioCaptureOptions(page);
