@@ -70,7 +70,7 @@ const rateContext = {
   status: () => {},
   console
 };
-const updateRate = vm.runInNewContext(rateFunction + "; updateVideoPlaybackRate", rateContext);
+const updateRate = vm.runInNewContext(rateFunction + "; updateFilePlaybackRate", rateContext);
 updateRate(video, 44);
 assert.equal(video.playbackRate, 1, "large backlog should slow file media before overflow");
 assert.equal(video.preservesPitch, false, "file transcription should avoid pitch-preserving time stretch");
