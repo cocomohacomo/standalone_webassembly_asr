@@ -926,6 +926,7 @@ async function startAndRecognize(page, label) {
     await page.goto(root, { waitUntil: "networkidle" });
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload({ waitUntil: "networkidle" });
+    await verifyServiceWorkerShellRevision(page);
     await verifyFloatingPlaybackButton(page);
     await verifyFileSettingsSteppers(page);
     await verifyResponsiveSettingsLayout(page);
