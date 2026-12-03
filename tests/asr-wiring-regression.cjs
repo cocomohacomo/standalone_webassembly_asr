@@ -30,4 +30,15 @@ for (const name of ["rename_speaker", "voiceprint_delete", "label_speaker", "mer
 assert.equal((serviceWorker.match(/await cache\.put\(/g) || []).length, 2);
 assert.match(serviceWorker, /fetch\(request, \{ cache: "no-cache" \}\)/);
 
+// Video playback must slow down before the bounded PCM queue overflows,
+// then recover to normal speed after the ASR worker drains the backlog.
+const worklet = fs.readFileSync("web/wasm/pcm-worklet.js", "utf8");
+assert.match(worklet, /reportBacklog\(\)[\s\S]*?type: "backlog", queued: this\.pending\.length \+ this\.inFlight\.size/);
+assert.match(worklet, /this\.reportBacklog\(\)/);
+assert.match(app, /function updateVideoPlaybackRate\(mediaElement,queued\)/);
+assert.match(app, /data\.type==="backlog"\)\{updateVideoPlaybackRate/);
+for (const rate of ["0.25", "0.35", "0.5", "0.7", "0.85"]) assert.ok(app.includes("target="+rate), "missing adaptive rate "+rate);
+assert.match(app, /mediaElement\.preservesPitch=true/);
+assert.match(app, /video\.playbackRate=1/);
+
 console.log("ASR_WIRING_REGRESSION_SUCCESS");
