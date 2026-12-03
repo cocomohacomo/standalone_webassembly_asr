@@ -762,7 +762,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
    let decodedAudio=null;
    const previewDuration=Number($("#fileAudioPreview").duration)||0;
    const estimatedDecodedBytes=previewDuration*16000*4*2;
-   if(audioBlob.size>128*1024*1024||previewDuration>0&&estimatedDecodedBytes>320*1024*1024){
+   if(audioBlob.size>64*1024*1024||previewDuration>0&&estimatedDecodedBytes>160*1024*1024){
     status("長時間音声のため低メモリ高速再生モードで解析します…",true);
     await transcribeAudioByFastPlayback();
    }else{
