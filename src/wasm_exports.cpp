@@ -44,8 +44,8 @@ int EngineResult(int rc,const char* fallback) {
 const char* ReadJson(int (*fn)(const AsrEngine*, char*, int32_t)) {
   std::vector<char> b(262144, '\0');
   int n=fn(g_engine,b.data(),static_cast<int32_t>(b.size()));
-  if(n<0){const char* e=EngineError();g_last_error=e?e:"speaker API failed";g_json="";return g_json.c_str();}
-  g_json.assign(b.data()); return g_json.c_str();
+  if(n<0){const char* e=EngineError();g_last_error=(e&&*e)?e:"speaker API failed";g_json="";return g_json.c_str();}
+  g_last_error.clear();g_json.assign(b.data()); return g_json.c_str();
 }
 }
 extern "C" {
@@ -72,7 +72,7 @@ EMSCRIPTEN_KEEPALIVE int wasm_asr_create(const char* model_dir,const char* vad,
 }
 EMSCRIPTEN_KEEPALIVE int wasm_asr_push_pcm(const float*s,int32_t n){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}int rc=asr_engine_push_pcm(g_engine,s,n);if(rc!=0){const char*e=EngineError();g_last_error=(e&&*e)?e:"push_pcm failed";return rc;}g_last_error.clear();return 0;}
 EMSCRIPTEN_KEEPALIVE int wasm_asr_flush(void){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}int rc=asr_engine_flush(g_engine);if(rc!=0){const char*e=EngineError();g_last_error=(e&&*e)?e:"flush failed";return rc;}g_last_error.clear();return 0;}
-EMSCRIPTEN_KEEPALIVE void wasm_asr_destroy(void){if(g_engine){asr_engine_destroy(g_engine);g_engine=nullptr;}}
+EMSCRIPTEN_KEEPALIVE void wasm_asr_destroy(void){if(g_engine){asr_engine_destroy(g_engine);g_engine=nullptr;}g_last_error.clear();}
 EMSCRIPTEN_KEEPALIVE const char* wasm_asr_last_error(void){
   if (!g_last_error.empty()) return g_last_error.c_str();
   return g_engine ? EngineError() : "";
@@ -113,8 +113,8 @@ EMSCRIPTEN_KEEPALIVE int wasm_asr_voiceprint_available(void){return g_engine?asr
 EMSCRIPTEN_KEEPALIVE const char* wasm_asr_speakers_json(void){return g_engine?ReadJson(asr_engine_speakers_json):"[]";}
 EMSCRIPTEN_KEEPALIVE const char* wasm_asr_voiceprint_profiles(void){return g_engine?ReadJson(asr_engine_voiceprint_profiles):"[]";}
 EMSCRIPTEN_KEEPALIVE const char* wasm_asr_voiceprint_suggest(int32_t k){
- if(!g_engine)return "[]";std::vector<char>b(65536,'\0');int r=asr_engine_voiceprint_suggest(g_engine,k,b.data(),b.size());
- if(r<0){const char*e=EngineError();g_last_error=e?e:"voiceprint suggest failed";return "[]";}g_json=b.data();return g_json.c_str();
+ if(!g_engine){g_last_error="ASR engine is not initialized";return "[]";}std::vector<char>b(65536,'\0');int r=asr_engine_voiceprint_suggest(g_engine,k,b.data(),b.size());
+ if(r<0){const char*e=EngineError();g_last_error=(e&&*e)?e:"voiceprint suggest failed";return "[]";}g_last_error.clear();g_json=b.data();return g_json.c_str();
 }
 EMSCRIPTEN_KEEPALIVE int wasm_asr_enroll_speaker(const float*s,int32_t n,const char*id,const char*name){
  if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}return EngineResult(asr_engine_enroll_speaker(g_engine,s,n,id,name),"speaker enrollment failed");
