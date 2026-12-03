@@ -70,8 +70,8 @@ EMSCRIPTEN_KEEPALIVE int wasm_asr_create(const char* model_dir,const char* vad,
  if(!g_engine||!asr_engine_is_ready(g_engine)){const char*e=EngineError();g_last_error=e?e:"ASR engine initialization failed";if(g_engine){asr_engine_destroy(g_engine);g_engine=nullptr;}return -1;}
  asr_engine_set_callback(g_engine,OnAsrEvent,nullptr);g_last_error.clear();return 0;
 }
-EMSCRIPTEN_KEEPALIVE int wasm_asr_push_pcm(const float*s,int32_t n){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}return EngineResult(asr_engine_push_pcm(g_engine,s,n),"push_pcm failed");}
-EMSCRIPTEN_KEEPALIVE int wasm_asr_flush(void){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}return EngineResult(asr_engine_flush(g_engine),"flush failed");}
+EMSCRIPTEN_KEEPALIVE int wasm_asr_push_pcm(const float*s,int32_t n){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}int rc=asr_engine_push_pcm(g_engine,s,n);if(rc!=0){const char*e=EngineError();g_last_error=(e&&*e)?e:"push_pcm failed";return rc;}g_last_error.clear();return 0;}
+EMSCRIPTEN_KEEPALIVE int wasm_asr_flush(void){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}int rc=asr_engine_flush(g_engine);if(rc!=0){const char*e=EngineError();g_last_error=(e&&*e)?e:"flush failed";return rc;}g_last_error.clear();return 0;}
 EMSCRIPTEN_KEEPALIVE void wasm_asr_destroy(void){if(g_engine){asr_engine_destroy(g_engine);g_engine=nullptr;}}
 EMSCRIPTEN_KEEPALIVE const char* wasm_asr_last_error(void){
   if (!g_last_error.empty()) return g_last_error.c_str();
