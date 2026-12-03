@@ -2,16 +2,24 @@ name: ASR pipeline regression
 on:
   pull_request:
     paths:
+      - "app.js"
+      - "sw.js"
+      - "src/wasm_exports.cpp"
+      - "web/wasm/asr-worker.js"
       - "web/wasm/pcm-worklet.js"
       - "web/audio/audio-source.js"
-      - "tests/pcm-resampler.cjs"
+      - "tests/*.cjs"
       - ".github/workflows/asr-pipeline-tests.yml"
   push:
     branches: [main]
     paths:
+      - "app.js"
+      - "sw.js"
+      - "src/wasm_exports.cpp"
+      - "web/wasm/asr-worker.js"
       - "web/wasm/pcm-worklet.js"
       - "web/audio/audio-source.js"
-      - "tests/pcm-resampler.cjs"
+      - "tests/*.cjs"
       - ".github/workflows/asr-pipeline-tests.yml"
 
 permissions:
@@ -27,9 +35,13 @@ jobs:
           node-version: 22
       - name: Validate pipeline JavaScript
         run: |
+          node --check app.js
+          node --check sw.js
+          node --check web/wasm/asr-worker.js
           node --check web/wasm/pcm-worklet.js
           node --check web/audio/audio-source.js
           node --check tests/pcm-resampler.cjs
+          node --check tests/asr-wiring-regression.cjs
       - name: Test resampling sample rate and anti-aliasing
         run: node tests/pcm-resampler.cjs
       - name: Test cross-layer ASR wiring invariants
