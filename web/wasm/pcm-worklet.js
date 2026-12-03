@@ -37,7 +37,7 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
   }
   createLowPass(ratio) {
     if (ratio <= 1) return new Float64Array([1]);
-    const taps = 63;
+    const taps = 127;
     const cutoff = 0.45 / ratio;
     const center = (taps - 1) / 2;
     const coefficients = new Float64Array(taps);
