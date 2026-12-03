@@ -28,5 +28,6 @@ for (const name of ["rename_speaker", "voiceprint_delete", "label_speaker", "mer
 
 // Service worker cache writes are awaited in both network-first and cache-first paths.
 assert.equal((serviceWorker.match(/await cache\.put\(/g) || []).length, 2);
+assert.match(serviceWorker, /fetch\(request, \{ cache: "no-cache" \}\)/);
 
 console.log("ASR_WIRING_REGRESSION_SUCCESS");
