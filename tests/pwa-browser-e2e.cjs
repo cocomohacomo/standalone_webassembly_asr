@@ -308,16 +308,24 @@ async function verifyFilePreviewAndTranscription(page) {
       window.__decodeAudioDataCalls++;
       return window.__originalDecodeAudioData.apply(this, args);
     };
+    window.__offlineDecodeAudioDataCalls = 0;
+    window.__originalOfflineDecodeAudioData = OfflineAudioContext.prototype.decodeAudioData;
+    OfflineAudioContext.prototype.decodeAudioData = function (...args) {
+      window.__offlineDecodeAudioDataCalls++;
+      return window.__originalOfflineDecodeAudioData.apply(this, args);
+    };
   });
   await page.locator("#fileTranscribeBtn").click();
   await waitForTranscript(page, "AUDIO_FILE", previousText);
   const decodeCalls = await page.evaluate(() => {
     const calls = window.__decodeAudioDataCalls;
+    const offlineCalls = window.__offlineDecodeAudioDataCalls;
     AudioContext.prototype.decodeAudioData = window.__originalDecodeAudioData;
-    return calls;
+    OfflineAudioContext.prototype.decodeAudioData = window.__originalOfflineDecodeAudioData;
+    return { realtime: calls, offline: offlineCalls };
   });
-  if (decodeCalls !== 0) {
-    throw new Error("FILE_TRANSCRIPTION_E2E: file transcription used whole-file decodeAudioData " + decodeCalls);
+  if (decodeCalls.realtime !== 0 || decodeCalls.offline < 1) {
+    throw new Error("FILE_TRANSCRIPTION_E2E: audio file must use OfflineAudioContext decoding " + JSON.stringify(decodeCalls));
   }
   await page.waitForFunction(() =>
     (document.querySelector("#statusText")?.textContent || "").includes("音声ファイルの文字起こしが完了しました"),
