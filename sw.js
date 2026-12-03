@@ -1,4 +1,4 @@
-const CACHE_NAME = "voice-memo-shell-v39";
+const CACHE_NAME = "voice-memo-shell-v40";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -12,6 +12,7 @@ const APP_SHELL = [
   "./VERSION",
   "./icon.svg"
 ];
+const NETWORK_FIRST_DESTINATIONS = new Set(["script", "worker", "style"]);
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -39,21 +40,31 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (request.mode === "navigate") {
+  // Keep navigation and executable shell assets current while online. The
+  // previous cache-first strategy could combine a fresh index.html with stale
+  // app.js/Worker code indefinitely because the cache revision was unchanged.
+  // Offline launches still fall back to the last successfully cached response.
+  if (request.mode === "navigate" || NETWORK_FIRST_DESTINATIONS.has(request.destination)) {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) {
+          if (response.ok && response.type === "basic") {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put("./index.html", copy));
+            const cacheKey = request.mode === "navigate" ? "./index.html" : request;
+            caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, copy));
           }
           return response;
         })
-        .catch(async () => (await caches.match("./index.html")) || Response.error())
+        .catch(async () => {
+          const cacheKey = request.mode === "navigate" ? "./index.html" : request;
+          return (await caches.match(cacheKey)) || Response.error();
+        })
     );
     return;
   }
 
+  // Large immutable runtime/model assets remain cache-first for fast offline
+  // startup. The shell cache revision above invalidates the old app bundle.
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached) return cached;
