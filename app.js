@@ -762,7 +762,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
    let decodedAudio=null;
    const previewDuration=Number($("#fileAudioPreview").duration)||0;
    const estimatedDecodedBytes=previewDuration*16000*4*2;
-   if(previewDuration>0&&estimatedDecodedBytes>320*1024*1024){
+   if(audioBlob.size>128*1024*1024||previewDuration>0&&estimatedDecodedBytes>320*1024*1024){
     status("長時間音声のため低メモリ高速再生モードで解析します…",true);
     await transcribeAudioByFastPlayback();
    }else{
@@ -775,6 +775,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
     if(decodedAudio){
      status("音声をライブラリ処理速度で認識しています…",true);
      await transcribeDecodedAudioBuffer(decodedAudio);
+     decodedAudio=null;
      await waitForAsrFlush();
     }
    }
@@ -783,7 +784,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
   }
   resetTranscriptPlaybackSegments();discardPlaybackAudio();enrollmentChunks=[];enrollmentSamples=0;
   if(!audioContext||audioContext.state==="closed")audioContext=new AudioContext({latencyHint:"interactive"});
-  video.currentTime=0;video._vnnFileTranscription=true;video.playbackRate=4.5;video.preservesPitch=false;video.webkitPreservesPitch=false;
+  video.currentTime=0;video._vnnFileTranscription=true;video.playbackRate=4;video.preservesPitch=false;video.webkitPreservesPitch=false;
   if(!videoSourceNode)videoSourceNode=audioContext.createMediaElementSource(video);
   await connectLivePcmSource(videoSourceNode,null,video,null,{blockSamples:16000,maxPending:50});
   await new Promise((resolve,reject)=>{
