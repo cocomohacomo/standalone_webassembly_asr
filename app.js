@@ -169,7 +169,7 @@ function normalizeTranscriptText(value){
 try{const storedTranscript=localStorage.getItem(TRANSCRIPT_KEY)||"";textArea.value=normalizeTranscriptText(storedTranscript);transcriptSegments=JSON.parse(localStorage.getItem("vnnTranscriptSegments")||"[]");if(textArea.value!==storedTranscript){transcriptSegments=[];localStorage.setItem("vnnTranscriptSegments","[]");localStorage.setItem(TRANSCRIPT_KEY,textArea.value)}}catch{transcriptSegments=[]}transcriptLogicalLength=textArea.value.length;fitTranscriptArea();
 async function restoreSavedAudio(){if(!settings.saveAudio)return;try{const blob=await loadAudioLocally();if(!blob)return;attachAudioBlob(blob);status("保存済み音声を準備しました")}catch(error){console.warn("Saved audio restore failed",error)}}
 
-let asrWorker=null,audioContext=null,mediaStream=null,sourceNode=null,workletNode=null,asrReady=false,asrStarting=null,pendingAsrFlush=null,pcmWorkletModulePromise=null,videoSourceNode=null,pendingPcmFlush=null,silentNode=null,asrOperationError=null,activePcmMediaElement=null;let nextAudioBatchId=1,offlinePcmSequence=1000000000;const pendingOfflinePcmAcks=new Map();let filePcmTimeline=[],filePcmSampleCursor=0,filePcmTimelineActive=false;
+let asrWorker=null,audioContext=null,mediaStream=null,sourceNode=null,workletNode=null,asrReady=false,asrStarting=null,pendingAsrFlush=null,pcmWorkletModulePromise=null,videoSourceNode=null,pendingPcmFlush=null,silentNode=null,asrOperationError=null,activePcmMediaElement=null;let nextAudioBatchId=1,offlinePcmSequence=1000000000;const pendingOfflinePcmAcks=new Map();let filePcmTimeline=[],filePcmSampleCursor=0,filePcmTimelineActive=false,fileMediaClockTimer=0;
 const MODEL_READY_KEY="vnnAsrModelReady",MODEL_READY_VALUE="13b4596";
 function hasConfirmedModelSetup(){try{return localStorage.getItem(MODEL_READY_KEY)===MODEL_READY_VALUE}catch{return false}}
 function markModelSetupReady(){try{localStorage.setItem(MODEL_READY_KEY,MODEL_READY_VALUE)}catch(error){console.warn("Model-ready marker persistence failed",error)}}
@@ -602,6 +602,14 @@ async function connectLivePcmSource(node,onPcm=null,mediaElement=null,onPcmError
  activePcmMediaElement=mediaElement;
  filePcmTimeline=[];filePcmSampleCursor=0;filePcmTimelineActive=!!mediaElement?._vnnFileTranscription;
  const activeWorklet=workletNode;
+ if(fileMediaClockTimer)clearInterval(fileMediaClockTimer);
+ fileMediaClockTimer=0;
+ if(filePcmTimelineActive){
+  fileMediaClockTimer=setInterval(()=>{
+   if(workletNode!==activeWorklet||activePcmMediaElement!==mediaElement)return;
+   activeWorklet.port.postMessage({type:"media-clock",audioTime:audioContext.currentTime,mediaTime:mediaElement.currentTime,playbackRate:mediaElement.playbackRate});
+  },50);
+ }
  activeWorklet.port.onmessage=({data})=>{
   if(data.type==="flushed"){pendingPcmFlush?.();pendingPcmFlush=null;return}
   if(data.type==="backlog"){updateFilePlaybackRate(mediaElement,Number(data.queued)||0);return}
@@ -609,11 +617,11 @@ async function connectLivePcmSource(node,onPcm=null,mediaElement=null,onPcmError
   if(data.type!=="pcm")return;
   const samples=data.samples;
   if(activePcmMediaElement?._vnnFileTranscription){
-   const rate=Number(activePcmMediaElement.playbackRate)||1;
-   const mediaEnd=Number(activePcmMediaElement.currentTime)||0;
    const duration=samples.length/16000;
    const pcmStart=filePcmSampleCursor/16000;
-   filePcmTimeline.push({pcmStart,pcmEnd:pcmStart+duration,mediaStart:Math.max(0,mediaEnd-duration*rate),mediaEnd});
+   const mediaStart=Number.isFinite(data.mediaStart)?data.mediaStart:Math.max(0,(Number(activePcmMediaElement.currentTime)||0)-duration*(Number(activePcmMediaElement.playbackRate)||1));
+   const mediaEnd=Number.isFinite(data.mediaEnd)?data.mediaEnd:Number(activePcmMediaElement.currentTime)||mediaStart;
+   filePcmTimeline.push({pcmStart,pcmEnd:pcmStart+duration,mediaStart,mediaEnd});
    filePcmSampleCursor+=samples.length;
   }
   if(onPcm){try{onPcm(samples)}finally{activeWorklet.port.postMessage({type:"ack",sequence:data.sequence})}return}
@@ -645,6 +653,7 @@ function waitForAsrFlush(){
 }
 async function stopLivePcm({flushAsr=true}={}){
  const activeWorklet=workletNode,activeSource=sourceNode;let flushError=null;
+ if(fileMediaClockTimer){clearInterval(fileMediaClockTimer);fileMediaClockTimer=0;}
  try{
   if(activeWorklet)await new Promise((resolve,reject)=>{
    let settled=false,timer=0;
