@@ -1,0 +1,60 @@
+name: ASR pipeline regression
+on:
+  pull_request:
+    paths:
+      - "app.js"
+      - "sw.js"
+      - "src/wasm_exports.cpp"
+      - "web/wasm/asr-worker.js"
+      - "web/wasm/pcm-worklet.js"
+      - "web/audio/audio-source.js"
+      - "tests/*.cjs"
+      - ".github/workflows/asr-pipeline-tests.yml"
+  push:
+    branches: [main]
+    paths:
+      - "app.js"
+      - "sw.js"
+      - "src/wasm_exports.cpp"
+      - "web/wasm/asr-worker.js"
+      - "web/wasm/pcm-worklet.js"
+      - "web/audio/audio-source.js"
+      - "tests/*.cjs"
+      - ".github/workflows/asr-pipeline-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  pcm-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate pipeline JavaScript
+        run: |
+          node --check app.js
+          node --check sw.js
+          node --check web/wasm/asr-worker.js
+          node --check web/wasm/pcm-worklet.js
+          node --check web/audio/audio-source.js
+          node --check tests/pcm-resampler.cjs
+          node --check tests/asr-wiring-regression.cjs
+      - name: Test resampling sample rate and anti-aliasing
+        run: node tests/pcm-resampler.cjs
+      - name: Test cross-layer ASR wiring invariants
+        run: node tests/asr-wiring-regression.cjs
+      - name: Verify raw microphone capture constraints
+        run: |
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const source = fs.readFileSync("web/audio/audio-source.js", "utf8");
+          for (const key of ["echoCancellation", "noiseSuppression", "autoGainControl"]) {
+            if (!new RegExp(key + ":\\s*false").test(source)) {
+              throw new Error("Microphone capture must disable browser DSP: " + key);
+            }
+          }
+          console.log("MICROPHONE_RAW_CAPTURE_TEST_SUCCESS");
+          NODE

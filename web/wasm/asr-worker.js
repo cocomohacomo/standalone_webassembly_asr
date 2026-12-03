@@ -267,18 +267,27 @@ self.onmessage = async ({ data }) => {
         self.postMessage({type:"speaker-enrolled",added:rc,profiles:jsonFrom(runtime._wasm_asr_voiceprint_profiles())}); break;
       }
       case "speaker-rename": {
-        const id=cstr(data.id),name=cstr(data.name);const rc=runtime._wasm_asr_rename_speaker(id,name);runtime._free(id);runtime._free(name);
+        const id=cstr(data.id),name=cstr(data.name);let rc;
+        try { rc=runtime._wasm_asr_rename_speaker(id,name); }
+        finally { runtime._free(id);runtime._free(name); }
         if(rc<0)throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
-        self.postMessage({type:"speaker-profiles",profiles:jsonFrom(runtime._wasm_asr_voiceprint_profiles())}); await persistVoiceprints(); break;
+        await persistVoiceprints();
+        self.postMessage({type:"speaker-profiles",profiles:jsonFrom(runtime._wasm_asr_voiceprint_profiles())}); break;
       }
       case "speaker-delete": {
-        const id=cstr(data.id);const rc=runtime._wasm_asr_delete_voiceprint(id);runtime._free(id);
+        const id=cstr(data.id);let rc;
+        try { rc=runtime._wasm_asr_delete_voiceprint(id); }
+        finally { runtime._free(id); }
         if(rc<0)throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
+        await persistVoiceprints();
         self.postMessage({type:"speaker-profiles",profiles:jsonFrom(runtime._wasm_asr_voiceprint_profiles())}); break;
       }
       case "speaker-label": {
-        const id=cstr(data.id),name=cstr(data.name);const rc=runtime._wasm_asr_label_speaker(data.t0,data.t1,id,name);runtime._free(id);runtime._free(name);
-        if(rc<0)throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));self.postMessage({type:"speaker-labeled",count:rc}); break;
+        const id=cstr(data.id),name=cstr(data.name);let rc;
+        try { rc=runtime._wasm_asr_label_speaker(data.t0,data.t1,id,name); }
+        finally { runtime._free(id);runtime._free(name); }
+        if(rc<0)throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
+        self.postMessage({type:"speaker-labeled",count:rc,t0:Number(data.t0),t1:Number(data.t1),speaker:String(data.id||""),speakerName:String(data.name||"")}); break;
       }
       case "speaker-merge": {
         const from=cstr(data.from),into=cstr(data.into);const rc=runtime._wasm_asr_merge_speakers(from,into);runtime._free(from);runtime._free(into);

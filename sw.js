@@ -46,12 +46,19 @@ self.addEventListener("fetch", (event) => {
   // Offline launches still fall back to the last successfully cached response.
   if (request.mode === "navigate" || NETWORK_FIRST_DESTINATIONS.has(request.destination)) {
     event.respondWith(
-      fetch(request)
-        .then((response) => {
+      fetch(request, { cache: "no-cache" })
+        .then(async (response) => {
           if (response.ok && response.type === "basic") {
             const copy = response.clone();
             const cacheKey = request.mode === "navigate" ? "./index.html" : request;
-            caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, copy));
+            try {
+              const cache = await caches.open(CACHE_NAME);
+              await cache.put(cacheKey, copy);
+            } catch (error) {
+              // A cache quota/write failure must not turn a successful network
+              // response into an application load failure.
+              console.warn("Shell asset cache update failed:", error);
+            }
           }
           return response;
         })
@@ -68,10 +75,15 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached) return cached;
-      return fetch(request).then((response) => {
+      return fetch(request).then(async (response) => {
         if (response.ok && response.type === "basic") {
           const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          try {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put(request, copy);
+          } catch (error) {
+            console.warn("Static asset cache update failed:", error);
+          }
         }
         return response;
       });

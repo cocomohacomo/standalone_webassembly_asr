@@ -57,6 +57,8 @@ jobs:
           node --check web/wasm/asr-worker.js
           node --check web/audio/audio-source.js
           node --check web/wasm/pcm-worklet.js
+          node tests/pcm-resampler.cjs
+          node tests/asr-wiring-regression.cjs
           python3 - <<'PY'
           import json
           from pathlib import Path

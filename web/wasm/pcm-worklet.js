@@ -1,4 +1,6 @@
 // Converts browser input to mono 16 kHz Float32 PCM and emits bounded 100 ms blocks.
+// Downsampling uses a causal windowed-sinc FIR to suppress frequencies that would
+// alias above the 8 kHz Nyquist limit of the ASR input.
 class Pcm16kProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
@@ -6,6 +8,9 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
     this.phase = 0;
     this.previous = 0;
     this.hasPrevious = false;
+    this.filter = this.createLowPass(this.ratio);
+    this.history = new Float32Array(this.filter.length);
+    this.historyWrite = 0;
     this.block = new Float32Array(1600);
     this.used = 0;
     this.sequence = 0;
@@ -30,13 +35,47 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
       this.drain();
     };
   }
+  createLowPass(ratio) {
+    if (ratio <= 1) return new Float64Array([1]);
+    const taps = 127;
+    const cutoff = 0.45 / ratio;
+    const center = (taps - 1) / 2;
+    const coefficients = new Float64Array(taps);
+    let sum = 0;
+    for (let i = 0; i < taps; i++) {
+      const offset = i - center;
+      const sinc = offset === 0
+        ? 2 * cutoff
+        : Math.sin(2 * Math.PI * cutoff * offset) / (Math.PI * offset);
+      const window = 0.54 - 0.46 * Math.cos(2 * Math.PI * i / (taps - 1));
+      coefficients[i] = sinc * window;
+      sum += coefficients[i];
+    }
+    for (let i = 0; i < taps; i++) coefficients[i] /= sum;
+    return coefficients;
+  }
+  filteredSample() {
+    let value = 0;
+    for (let i = 0; i < this.filter.length; i++) {
+      const index = (this.historyWrite - 1 - i + this.history.length) % this.history.length;
+      value += this.history[index] * this.filter[i];
+    }
+    return Math.max(-1, Math.min(1, value));
+  }
+  emit(sample) {
+    this.block[this.used++] = sample;
+    if (this.used === this.block.length) {
+      const chunk = this.block;
+      this.block = new Float32Array(1600);
+      this.used = 0;
+      this.enqueue(chunk);
+    }
+  }
   enqueue(samples) {
     if (this.failed) return;
     if (this.pending.length >= this.maxPending) {
       this.failed = true;
       this.pending.length = 0;
-      // Stop accepting new audio, but let already-transferred blocks ACK.
-      // The pending flush completes once those in-flight blocks are released.
       this.flushRequested = true;
       this.port.postMessage({ type: "overflow" });
       this.drain();
@@ -66,24 +105,28 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
       let mono = 0;
       for (let c = 0; c < channels.length; c++) mono += channels[c][i] || 0;
       mono /= channels.length;
-      if (!this.hasPrevious) {
-        this.previous = mono;
-        this.hasPrevious = true;
-        continue;
-      }
-      while (this.phase < 1) {
-        const sample = this.previous + (mono - this.previous) * this.phase;
-        this.block[this.used++] = Math.max(-1, Math.min(1, sample));
-        if (this.used === this.block.length) {
-          const chunk = this.block;
-          this.block = new Float32Array(1600);
-          this.used = 0;
-          this.enqueue(chunk);
+      if (this.ratio >= 1) {
+        this.history[this.historyWrite] = mono;
+        this.historyWrite = (this.historyWrite + 1) % this.history.length;
+        this.phase += 1;
+        while (this.phase >= this.ratio) {
+          this.emit(this.filteredSample());
+          this.phase -= this.ratio;
         }
-        this.phase += this.ratio;
+      } else {
+        if (!this.hasPrevious) {
+          this.previous = mono;
+          this.hasPrevious = true;
+          continue;
+        }
+        while (this.phase < 1) {
+          const sample = this.previous + (mono - this.previous) * this.phase;
+          this.emit(Math.max(-1, Math.min(1, sample)));
+          this.phase += this.ratio;
+        }
+        this.phase -= 1;
+        this.previous = mono;
       }
-      this.phase -= 1;
-      this.previous = mono;
     }
     return true;
   }
