@@ -33,7 +33,7 @@
     async start() {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("マイク入力に対応していません");
       this.captureStream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
       });
       this.audioStream = this.captureStream;
       this.watchTracks(this.captureStream);
