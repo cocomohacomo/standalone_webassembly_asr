@@ -510,7 +510,7 @@ async function transcribeDecodedAudioBuffer(decoded){
   if(Math.floor(seconds)%10===0)status("音声を高速認識中… "+Math.floor(seconds)+"/"+Math.ceil(total/16000)+"秒",true);
  }
 }
-async async function seekMediaToStart(media){
+async function seekMediaToStart(media){
  if(media.readyState<1)await new Promise((resolve,reject)=>{
   let timer=0;
   const cleanup=()=>{clearTimeout(timer);media.removeEventListener("loadedmetadata",onReady);media.removeEventListener("error",onError)};
@@ -537,7 +537,7 @@ async async function seekMediaToStart(media){
   }catch(error){finish(error)}
  });
 }
-function transcribeAudioByFastPlayback(){
+async function transcribeAudioByFastPlayback(){
  if(!audioUrl)throw new Error("音声ファイルの再生URLがありません");
  if(!audioContext||audioContext.state==="closed")audioContext=new AudioContext({latencyHint:"interactive"});
  const fileMedia=new Audio();
