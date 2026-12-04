@@ -157,5 +157,5 @@ assert.ok(Math.abs(timedBlock.mediaEnd - 9) < 0.001, "worklet should stamp media
   assert.equal(timeline.map(-1), 0);
   assert.equal(timeline.map(10001), 20000);
   console.log("FILE_PIPELINE_ARCHITECTURE_REGRESSION_SUCCESS");
+  console.log("ASR_WIRING_REGRESSION_SUCCESS");
 })().catch(error => { console.error(error); process.exitCode = 1; });
-console.log("ASR_WIRING_REGRESSION_SUCCESS");

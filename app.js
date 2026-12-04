@@ -487,14 +487,16 @@ async function transcribeDecodedAudioBuffer(decoded){
  }
 }
 async function getMediaDuration(media){
- if(media.readyState<1)await new Promise((resolve,reject)=>{
-  let timer=0;
-  const cleanup=()=>{clearTimeout(timer);media.removeEventListener("loadedmetadata",onReady);media.removeEventListener("error",onError)};
-  const onReady=()=>{cleanup();resolve()};
-  const onError=()=>{cleanup();reject(new Error("メディアのメタデータを読み込めませんでした"))};
-  timer=setTimeout(()=>{cleanup();reject(new Error("メディアのメタデータ読み込みがタイムアウトしました"))},10000);
-  media.addEventListener("loadedmetadata",onReady,{once:true});media.addEventListener("error",onError,{once:true});
- });
+ try{
+  if(media.readyState<1)await new Promise((resolve,reject)=>{
+   let timer=0;
+   const cleanup=()=>{clearTimeout(timer);media.removeEventListener("loadedmetadata",onReady);media.removeEventListener("error",onError)};
+   const onReady=()=>{cleanup();resolve()};
+   const onError=()=>{cleanup();reject(new Error("メディアのメタデータを読み込めませんでした"))};
+   timer=setTimeout(()=>{cleanup();reject(new Error("メディアのメタデータ読み込みがタイムアウトしました"))},10000);
+   media.addEventListener("loadedmetadata",onReady,{once:true});media.addEventListener("error",onError,{once:true});
+  });
+ }catch(error){console.warn("Media duration unavailable; using bounded playback fallback",error);return null}
  const duration=Number(media.duration);return Number.isFinite(duration)&&duration>0?duration:null;
 }
 async function seekMediaToStart(media){
@@ -531,6 +533,7 @@ async function transcribeAudioByFastPlayback(){
   if(!audioContext||audioContext.state==="closed")audioContext=new AudioContext({latencyHint:"interactive"});
   const fileSource=audioContext.createMediaElementSource(fileMedia);
   await connectLivePcmSource(fileSource,null,fileMedia,null,{blockSamples:16000,maxPending:50});
+  activeFileJob?.assertActive();
   await new Promise((resolve,reject)=>{
    let settled=false;
    const finish=error=>{if(settled)return;settled=true;fileMedia.onended=null;fileMedia.onerror=null;fileMedia.onpause=null;error?reject(error):resolve()};
@@ -555,7 +558,7 @@ async function ensureAsr(){
   asrWorker=new Worker("./web/wasm/asr-worker.js");
   asrWorker.onmessage=workerMessage;
   asrWorker.onerror=e=>{const failedWorker=asrWorker,detail=e.message||"unknown worker error",error=new Error(detail);offlinePcmTransport.failAll(error);asrOperationError=error;if(pendingAsrFlush?.worker===failedWorker)pendingAsrFlush.reject(error);try{failedWorker?.terminate()}catch{}if(asrWorker===failedWorker){asrWorker=null;asrReady=false}status("Workerエラー: "+detail);console.error("ASR_WORKER_ERROR",detail,e.filename||"",e.lineno||0)};
-  asrWorker.onmessageerror=()=>{const failedWorker=asrWorker,error=new Error("ASR Worker message could not be deserialized");offlinePcmTransport.failAll(error);asrOperationError=error;try{failedWorker?.terminate()}catch{}if(asrWorker===failedWorker){asrWorker=null;asrReady=false}status("Worker通信エラー: "+error.message)};
+  asrWorker.onmessageerror=()=>{const failedWorker=asrWorker,error=new Error("ASR Worker message could not be deserialized");offlinePcmTransport.failAll(error);asrOperationError=error;if(pendingAsrFlush?.worker===failedWorker)pendingAsrFlush.reject(error);try{failedWorker?.terminate()}catch{}if(asrWorker===failedWorker){asrWorker=null;asrReady=false}status("Worker通信エラー: "+error.message)};
   const ready=new Promise((resolve,reject)=>{
    const timeout=setTimeout(()=>reject(new Error("WASM/モデル初期化がタイムアウトしました")),15*60*1000);
    const cleanup=()=>{clearTimeout(timeout);asrWorker?.removeEventListener("message",listener);asrWorker?.removeEventListener("error",workerError)};
@@ -835,10 +838,11 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
   resetTranscriptPlaybackSegments();discardPlaybackAudio();enrollmentChunks=[];enrollmentSamples=0;
   if(!audioContext||audioContext.state==="closed")audioContext=new AudioContext({latencyHint:"interactive"});
   video.pause();
-  await seekMediaToStart(video);
+  await seekMediaToStart(video);job.assertActive();
   video._vnnFileTranscription=true;video.playbackRate=4;video.preservesPitch=true;video.webkitPreservesPitch=true;
   if(!videoSourceNode)videoSourceNode=audioContext.createMediaElementSource(video);
   await connectLivePcmSource(videoSourceNode,null,video,null,{blockSamples:16000,maxPending:50});
+  job.assertActive();
   await new Promise((resolve,reject)=>{
    video.onended=resolve;
    video.onerror=()=>reject(new Error("動画の再生に失敗しました"));
