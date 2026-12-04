@@ -803,7 +803,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
  try{
   if(!asrReady&&!hasConfirmedModelSetup()&&!confirm("初回は日本語ASR・VAD・話者識別モデルをダウンロードします。完了後はオフラインで利用できます。続行しますか？"))return;
   job=new window.VnnFilePipeline.FileJob({onCancel:()=>{try{video.pause();activePcmMediaElement?.pause()}catch(error){console.warn("Stopping cancelled file media failed",error)}}});
-  job.defer(async()=>{if(workletNode)await stopLivePcm({flushAsr:false,drainWorklet:false});filePcmTimelineActive=false;filePcmTimeline.reset();filePcmSampleCursor=0;video.onended=null;video.onerror=null;video.onpause=null;video.playbackRate=1;video._vnnFileTranscription=false;});
+  job.defer(async()=>{if(workletNode||sourceNode||silentNode)await stopLivePcm({flushAsr:false,drainWorklet:false});else if(audioContext?.state==="running")await audioContext.suspend();filePcmTimelineActive=false;filePcmTimeline.reset();filePcmSampleCursor=0;video.onended=null;video.onerror=null;video.onpause=null;video.playbackRate=1;video._vnnFileTranscription=false;});
   activeFileJob=job;cancelButton.hidden=false;cancelButton.disabled=false;
   if(!asrReady)status("認識モデルを準備しています…",true);
   await ensureAsr();job.assertActive();asrOperationError=null;
