@@ -1,0 +1,48 @@
+/* File transcription primitives. Kept independent from UI and ASR/WASM implementation. */
+(function (root) {
+  "use strict";
+  class PcmAckTransport {
+    constructor({ timeoutMs = 60000, firstSequence = 1000000000 } = {}) { this.timeoutMs=timeoutMs; this.nextSequence=firstSequence; this.pending=new Map(); }
+    send(worker,samples,{signal}={}) {
+      if(!worker||typeof worker.postMessage!=="function")return Promise.reject(new Error("ASR Worker is unavailable"));
+      if(signal?.aborted)return Promise.reject(this.abortError());
+      const sequence=this.nextSequence++;
+      return new Promise((resolve,reject)=>{
+        const entry={resolve,reject,timer:0,signal,abort:null};
+        entry.settle=error=>{if(this.pending.get(sequence)!==entry)return;this.pending.delete(sequence);clearTimeout(entry.timer);if(entry.signal&&entry.abort)entry.signal.removeEventListener("abort",entry.abort);error?reject(error):resolve();};
+        entry.timer=setTimeout(()=>entry.settle(new Error("ASR PCM batch acknowledgement timed out")),this.timeoutMs);
+        if(signal){entry.abort=()=>entry.settle(this.abortError());signal.addEventListener("abort",entry.abort,{once:true});}
+        this.pending.set(sequence,entry);
+        try{worker.postMessage({type:"audio",samples,sequence},[samples.buffer]);}catch(error){entry.settle(error);}
+      });
+    }
+    ack(sequence){const entry=this.pending.get(sequence);if(!entry)return false;entry.settle();return true;}
+    reject(sequence,error){const entry=this.pending.get(sequence);if(!entry)return false;entry.settle(error instanceof Error?error:new Error(String(error||"ASR PCM failed")));return true;}
+    failAll(error=new Error("ASR Worker stopped")){const failure=error instanceof Error?error:new Error(String(error));for(const entry of [...this.pending.values()])entry.settle(failure);}
+    abortError(){const error=new Error("File transcription was cancelled");error.name="AbortError";return error;}
+    get pendingCount(){return this.pending.size;}
+  }
+  class FileJob {
+    constructor({onCancel}={}){this.id="file-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);this.controller=new AbortController();this.signal=this.controller.signal;this.cancelled=false;this.finished=false;this.submittedPcm=0;this.onCancel=onCancel;this.done=new Promise(resolve=>{this.resolveDone=resolve;});}
+    assertActive(){if(this.signal.aborted){const error=new Error("File transcription was cancelled");error.name="AbortError";throw error;}}
+    markPcmSubmitted(){this.submittedPcm++;}
+    cancel(){if(this.finished||this.cancelled)return;this.cancelled=true;this.controller.abort();try{this.onCancel?.();}catch(error){console.warn("File job cancellation hook failed",error);}}
+    async cancelAndWait(){this.cancel();if(!this.finished)await this.done;}
+    finish(){if(this.finished)return;this.finished=true;this.resolveDone();}
+  }
+  class MediaTimeline {
+    constructor(){this.segments=[];}
+    reset(){this.segments.length=0;}
+    append(segment){if(!segment||!Number.isFinite(segment.pcmStart)||!Number.isFinite(segment.pcmEnd)||!Number.isFinite(segment.mediaStart)||!Number.isFinite(segment.mediaEnd)||segment.pcmEnd<segment.pcmStart)return;this.segments.push(segment);}
+    map(value){
+      const time=Number(value),items=this.segments;if(!Number.isFinite(time)||!items.length)return value;
+      let low=0,high=items.length-1,found=-1;
+      while(low<=high){const mid=(low+high)>>>1,item=items[mid];if(time<item.pcmStart-0.02)high=mid-1;else if(time>item.pcmEnd+0.02)low=mid+1;else{found=mid;break;}}
+      const segment=items[found>=0?found:(time<items[0].pcmStart?0:items.length-1)],span=segment.pcmEnd-segment.pcmStart;
+      if(span<=0)return segment.mediaStart;
+      const ratio=Math.max(0,Math.min(1,(time-segment.pcmStart)/span));return segment.mediaStart+ratio*(segment.mediaEnd-segment.mediaStart);
+    }
+    get length(){return this.segments.length;}
+  }
+  root.VnnFilePipeline=Object.freeze({PcmAckTransport,FileJob,MediaTimeline});
+})(globalThis);

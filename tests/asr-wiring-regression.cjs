@@ -4,6 +4,8 @@ const vm = require("node:vm");
 
 const app = fs.readFileSync("app.js", "utf8");
 const worker = fs.readFileSync("web/wasm/asr-worker.js", "utf8");
+require("../web/audio/file-pipeline.js");
+const { PcmAckTransport, FileJob, MediaTimeline } = globalThis.VnnFilePipeline;
 const exportsCpp = fs.readFileSync("src/wasm_exports.cpp", "utf8");
 const serviceWorker = fs.readFileSync("sw.js", "utf8");
 
@@ -130,4 +132,30 @@ const timedBlock = timedProcessor.port.messages.find(message => message.type ===
 assert.ok(Math.abs(timedBlock.mediaStart - 5) < 0.001, "worklet should stamp the original media start time");
 assert.ok(Math.abs(timedBlock.mediaEnd - 9) < 0.001, "worklet should stamp media time using the active playback rate");
 
+(async () => {
+  const transport = new PcmAckTransport({ timeoutMs: 100, firstSequence: 77 });
+  const posted = [], fakeWorker = { postMessage(message) { posted.push(message); } };
+  const first = transport.send(fakeWorker, new Float32Array(16000));
+  assert.equal(transport.pendingCount, 1);
+  assert.equal(transport.ack(posted[0].sequence), true);
+  await first;
+  const second = transport.send(fakeWorker, new Float32Array(16000));
+  transport.failAll(new Error("simulated worker crash"));
+  await assert.rejects(second, /simulated worker crash/);
+  assert.equal(transport.pendingCount, 0);
+  const abortController = new AbortController();
+  const third = transport.send(fakeWorker, new Float32Array(16000), { signal: abortController.signal });
+  abortController.abort();
+  await assert.rejects(third, error => error.name === "AbortError");
+  assert.equal(transport.pendingCount, 0);
+  const job = new FileJob(); job.markPcmSubmitted(); assert.equal(job.submittedPcm, 1);
+  job.cancel(); assert.throws(() => job.assertActive(), error => error.name === "AbortError");
+  job.finish(); await job.done;
+  const timeline = new MediaTimeline();
+  for (let i = 0; i < 10000; i++) timeline.append({ pcmStart: i, pcmEnd: i + 1, mediaStart: i * 2, mediaEnd: (i + 1) * 2 });
+  assert.equal(timeline.map(4321.5), 8643);
+  assert.equal(timeline.map(-1), 0);
+  assert.equal(timeline.map(10001), 20000);
+  console.log("FILE_PIPELINE_ARCHITECTURE_REGRESSION_SUCCESS");
+})().catch(error => { console.error(error); process.exitCode = 1; });
 console.log("ASR_WIRING_REGRESSION_SUCCESS");

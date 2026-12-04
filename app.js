@@ -169,7 +169,7 @@ function normalizeTranscriptText(value){
 try{const storedTranscript=localStorage.getItem(TRANSCRIPT_KEY)||"";textArea.value=normalizeTranscriptText(storedTranscript);transcriptSegments=JSON.parse(localStorage.getItem("vnnTranscriptSegments")||"[]");if(textArea.value!==storedTranscript){transcriptSegments=[];localStorage.setItem("vnnTranscriptSegments","[]");localStorage.setItem(TRANSCRIPT_KEY,textArea.value)}}catch{transcriptSegments=[]}transcriptLogicalLength=textArea.value.length;fitTranscriptArea();
 async function restoreSavedAudio(){if(!settings.saveAudio)return;try{const blob=await loadAudioLocally();if(!blob)return;attachAudioBlob(blob);status("保存済み音声を準備しました")}catch(error){console.warn("Saved audio restore failed",error)}}
 
-let asrWorker=null,audioContext=null,mediaStream=null,sourceNode=null,workletNode=null,asrReady=false,asrStarting=null,pendingAsrFlush=null,pcmWorkletModulePromise=null,videoSourceNode=null,pendingPcmFlush=null,silentNode=null,asrOperationError=null,activePcmMediaElement=null;let nextAudioBatchId=1,offlinePcmSequence=1000000000;const pendingOfflinePcmAcks=new Map();let filePcmTimeline=[],filePcmSampleCursor=0,filePcmTimelineActive=false,fileMediaClockTimer=0;
+let asrWorker=null,audioContext=null,mediaStream=null,sourceNode=null,workletNode=null,asrReady=false,asrStarting=null,pendingAsrFlush=null,pcmWorkletModulePromise=null,videoSourceNode=null,pendingPcmFlush=null,silentNode=null,asrOperationError=null,activePcmMediaElement=null;let nextAudioBatchId=1;const offlinePcmTransport=new window.VnnFilePipeline.PcmAckTransport();const filePcmTimeline=new window.VnnFilePipeline.MediaTimeline();let filePcmSampleCursor=0,filePcmTimelineActive=false,fileMediaClockTimer=0,activeFileJob=null;
 const MODEL_READY_KEY="vnnAsrModelReady",MODEL_READY_VALUE="13b4596";
 function hasConfirmedModelSetup(){try{return localStorage.getItem(MODEL_READY_KEY)===MODEL_READY_VALUE}catch{return false}}
 function markModelSetupReady(){try{localStorage.setItem(MODEL_READY_KEY,MODEL_READY_VALUE)}catch(error){console.warn("Model-ready marker persistence failed",error)}}
@@ -417,21 +417,12 @@ function applySpeakerLabelToTranscript(data){
  }finally{internalTranscriptUpdate=false}
  persistTranscript();updatePlaybackAvailability();return true;
 }
-function mapFilePcmTime(value){
- const time=Number(value);
- if(!filePcmTimelineActive||!Number.isFinite(time)||!filePcmTimeline.length)return value;
- let segment=filePcmTimeline.find(item=>time>=item.pcmStart-0.02&&time<=item.pcmEnd+0.02);
- if(!segment)segment=time<filePcmTimeline[0].pcmStart?filePcmTimeline[0]:filePcmTimeline[filePcmTimeline.length-1];
- const span=segment.pcmEnd-segment.pcmStart;
- if(span<=0)return segment.mediaStart;
- const ratio=Math.max(0,Math.min(1,(time-segment.pcmStart)/span));
- return segment.mediaStart+ratio*(segment.mediaEnd-segment.mediaStart);
-}
+function mapFilePcmTime(value){return filePcmTimelineActive?filePcmTimeline.map(value):value;}
 function workerMessage({data}){
  if(data.type==="log")return;
- if(data.type==="audio-ack"){const pending=pendingOfflinePcmAcks.get(data.sequence);if(pending){clearTimeout(pending.timer);pendingOfflinePcmAcks.delete(data.sequence);pending.resolve();return;}workletNode?.port.postMessage({type:"ack",sequence:data.sequence});return;}
+ if(data.type==="audio-ack"){if(offlinePcmTransport.ack(data.sequence))return;workletNode?.port.postMessage({type:"ack",sequence:data.sequence});return;}
  if(data.type==="flushed"){if(pendingAsrFlush?.worker===asrWorker){const error=asrOperationError;asrOperationError=null;if(error)pendingAsrFlush.reject(error);else pendingAsrFlush.resolve()}return}
- if(data.type==="error"){const error=new Error(data.message||"ASR worker failed");if(data.sequence!==undefined){const pending=pendingOfflinePcmAcks.get(data.sequence);if(pending){clearTimeout(pending.timer);pendingOfflinePcmAcks.delete(data.sequence);pending.reject(error)}else{workletNode?.port.postMessage({type:"ack",sequence:data.sequence});try{activePcmMediaElement?.pause()}catch(pauseError){console.warn("Stopping failed PCM media source failed",pauseError)}if(recorder?.state==="recording")stopBtn.click()}}asrOperationError=error;if(pendingAsrFlush?.worker===asrWorker)pendingAsrFlush.reject(error);status("ASRエラー: "+error.message);console.error(error);return}
+ if(data.type==="error"){const error=new Error(data.message||"ASR worker failed");const offline=data.sequence!==undefined&&offlinePcmTransport.reject(data.sequence,error);if(!offline&&data.sequence!==undefined){workletNode?.port.postMessage({type:"ack",sequence:data.sequence});try{activePcmMediaElement?.pause()}catch(pauseError){console.warn("Stopping failed PCM media source failed",pauseError)}if(recorder?.state==="recording")stopBtn.click()}if(offline)offlinePcmTransport.failAll(error);asrOperationError=error;if(pendingAsrFlush?.worker===asrWorker)pendingAsrFlush.reject(error);status("ASRエラー: "+error.message);console.error(error);return}
  if(data.type==="options-effective"){try{const parsed=JSON.parse(data.options);console.info("ASR effective options",parsed);status("ASR設定を読み込みました")}catch(error){console.error("ASR option diagnostic parse failed",data.options,error);status("ASR設定の診断に失敗しました")}return;}
  if(data.type==="model-file-ready"){status("モデル準備 "+data.completed+"/"+data.total+"："+data.path.split("/").pop(),true);return}
  if(data.type==="model-cache-hit"){status("端末内モデルを復元中… "+data.path.split("/").pop(),true);return}
@@ -463,28 +454,13 @@ function workerMessage({data}){
 }
 async function sendOfflinePcm(samples){
  if(!asrReady||!asrWorker)throw new Error("ASR engine is not ready");
- const worker=asrWorker;
- const chunkSize=16000;
+ const worker=asrWorker,chunkSize=16000;
  for(let offset=0;offset<samples.length;offset+=chunkSize){
-  if(asrOperationError)throw asrOperationError;
+  activeFileJob?.assertActive();if(asrOperationError)throw asrOperationError;
   const block=samples.slice(offset,Math.min(samples.length,offset+chunkSize));
-  if(enrollmentSamples<ENROLLMENT_MAX_SAMPLES){
-   const keep=Math.min(block.length,ENROLLMENT_MAX_SAMPLES-enrollmentSamples);
-   if(keep>0){enrollmentChunks.push(block.subarray(0,keep).slice());enrollmentSamples+=keep}
-  }
-  const sequence=offlinePcmSequence++;
-  const ack=new Promise((resolve,reject)=>{
-   const pending={resolve,reject,timer:0};
-   pending.timer=setTimeout(()=>{
-    if(pendingOfflinePcmAcks.get(sequence)!==pending)return;
-    pendingOfflinePcmAcks.delete(sequence);
-    reject(new Error("ASR PCM batch acknowledgement timed out"));
-   },60000);
-   pendingOfflinePcmAcks.set(sequence,pending);
-  });
-  try{worker.postMessage({type:"audio",samples:block,sequence},[block.buffer])}
-  catch(error){const pending=pendingOfflinePcmAcks.get(sequence);if(pending){clearTimeout(pending.timer);pendingOfflinePcmAcks.delete(sequence);pending.reject(error)}}
-  await ack;
+  if(enrollmentSamples<ENROLLMENT_MAX_SAMPLES){const keep=Math.min(block.length,ENROLLMENT_MAX_SAMPLES-enrollmentSamples);if(keep>0){enrollmentChunks.push(block.subarray(0,keep).slice());enrollmentSamples+=keep}}
+  activeFileJob?.markPcmSubmitted();
+  await offlinePcmTransport.send(worker,block,{signal:activeFileJob?.signal});
  }
 }
 async function decodeAudioBlobAt16k(blob){
@@ -496,9 +472,9 @@ async function decodeAudioBlobAt16k(blob){
 }
 async function transcribeDecodedAudioBuffer(decoded){
  const channels=Array.from({length:decoded.numberOfChannels},(_,index)=>decoded.getChannelData(index));
- const total=decoded.length;
- const chunkSize=16000;
+ const total=decoded.length,chunkSize=16000;
  for(let offset=0;offset<total;offset+=chunkSize){
+  activeFileJob?.assertActive();
   const length=Math.min(chunkSize,total-offset);
   const mono=new Float32Array(length);
   for(let channel=0;channel<channels.length;channel++){
@@ -509,6 +485,17 @@ async function transcribeDecodedAudioBuffer(decoded){
   const seconds=Math.min(total,offset+length)/16000;
   if(Math.floor(seconds)%10===0)status("音声を高速認識中… "+Math.floor(seconds)+"/"+Math.ceil(total/16000)+"秒",true);
  }
+}
+async function getMediaDuration(media){
+ if(media.readyState<1)await new Promise((resolve,reject)=>{
+  let timer=0;
+  const cleanup=()=>{clearTimeout(timer);media.removeEventListener("loadedmetadata",onReady);media.removeEventListener("error",onError)};
+  const onReady=()=>{cleanup();resolve()};
+  const onError=()=>{cleanup();reject(new Error("メディアのメタデータを読み込めませんでした"))};
+  timer=setTimeout(()=>{cleanup();reject(new Error("メディアのメタデータ読み込みがタイムアウトしました"))},10000);
+  media.addEventListener("loadedmetadata",onReady,{once:true});media.addEventListener("error",onError,{once:true});
+ });
+ const duration=Number(media.duration);return Number.isFinite(duration)&&duration>0?duration:null;
 }
 async function seekMediaToStart(media){
  if(media.readyState<1)await new Promise((resolve,reject)=>{
@@ -557,18 +544,19 @@ async function transcribeAudioByFastPlayback(){
   try{fileMedia.pause();fileMedia.playbackRate=1;fileMedia._vnnFileTranscription=false;fileMedia.removeAttribute("src");fileMedia.load()}catch(error){console.warn("File media cleanup failed",error)}
  }
  await stopLivePcm();
- filePcmTimelineActive=false;filePcmTimeline=[];filePcmSampleCursor=0;
+ filePcmTimelineActive=false;filePcmTimeline.reset();filePcmSampleCursor=0;
  if(asrOperationError)throw asrOperationError;
 }
 async function ensureAsr(){
- if(asrReady&&settingsDirty){asrWorker?.terminate();asrWorker=null;asrReady=false;settingsDirty=false;}
+ if(asrReady&&settingsDirty){offlinePcmTransport.failAll(new Error("ASR engine is being reconfigured"));asrWorker?.terminate();asrWorker=null;asrReady=false;settingsDirty=false;}
  if(asrReady)return;
  if(asrStarting)return asrStarting;
  asrStarting=(async()=>{
   if(!window.Worker||!window.AudioWorkletNode||!window.AudioContext)throw new Error("このブラウザはAudioWorklet/Workerに対応していません");
   asrWorker=new Worker("./web/wasm/asr-worker.js");
   asrWorker.onmessage=workerMessage;
-  asrWorker.onerror=e=>{const failedWorker=asrWorker,detail=e.message||"unknown worker error",error=new Error(detail);asrOperationError=error;if(pendingAsrFlush?.worker===failedWorker)pendingAsrFlush.reject(error);try{failedWorker?.terminate()}catch{}if(asrWorker===failedWorker){asrWorker=null;asrReady=false}status("Workerエラー: "+detail);console.error("ASR_WORKER_ERROR",detail,e.filename||"",e.lineno||0)};
+  asrWorker.onerror=e=>{const failedWorker=asrWorker,detail=e.message||"unknown worker error",error=new Error(detail);offlinePcmTransport.failAll(error);asrOperationError=error;if(pendingAsrFlush?.worker===failedWorker)pendingAsrFlush.reject(error);try{failedWorker?.terminate()}catch{}if(asrWorker===failedWorker){asrWorker=null;asrReady=false}status("Workerエラー: "+detail);console.error("ASR_WORKER_ERROR",detail,e.filename||"",e.lineno||0)};
+  asrWorker.onmessageerror=()=>{const error=new Error("ASR Worker message could not be deserialized");offlinePcmTransport.failAll(error);asrOperationError=error;status("Worker通信エラー: "+error.message)};
   const ready=new Promise((resolve,reject)=>{
    const timeout=setTimeout(()=>reject(new Error("WASM/モデル初期化がタイムアウトしました")),15*60*1000);
    const cleanup=()=>{clearTimeout(timeout);asrWorker?.removeEventListener("message",listener);asrWorker?.removeEventListener("error",workerError)};
@@ -627,7 +615,7 @@ async function connectLivePcmSource(node,onPcm=null,mediaElement=null,onPcmError
  sourceNode=node;
  workletNode=new AudioWorkletNode(audioContext,"pcm-16k-processor",{numberOfInputs:1,numberOfOutputs:1,channelCount:1,processorOptions:{blockSamples:options.blockSamples||1600,maxPending:options.maxPending||50}});
  activePcmMediaElement=mediaElement;
- filePcmTimeline=[];filePcmSampleCursor=0;filePcmTimelineActive=!!mediaElement?._vnnFileTranscription;
+ filePcmTimeline.reset();filePcmSampleCursor=0;filePcmTimelineActive=!!mediaElement?._vnnFileTranscription;
  const activeWorklet=workletNode;
  if(fileMediaClockTimer)clearInterval(fileMediaClockTimer);
  fileMediaClockTimer=0;
@@ -648,14 +636,14 @@ async function connectLivePcmSource(node,onPcm=null,mediaElement=null,onPcmError
    const pcmStart=filePcmSampleCursor/16000;
    const mediaStart=Number.isFinite(data.mediaStart)?data.mediaStart:Math.max(0,(Number(activePcmMediaElement.currentTime)||0)-duration*(Number(activePcmMediaElement.playbackRate)||1));
    const mediaEnd=Number.isFinite(data.mediaEnd)?data.mediaEnd:Number(activePcmMediaElement.currentTime)||mediaStart;
-   filePcmTimeline.push({pcmStart,pcmEnd:pcmStart+duration,mediaStart,mediaEnd});
+   filePcmTimeline.append({pcmStart,pcmEnd:pcmStart+duration,mediaStart,mediaEnd});
    filePcmSampleCursor+=samples.length;
   }
   if(onPcm){try{onPcm(samples)}finally{activeWorklet.port.postMessage({type:"ack",sequence:data.sequence})}return}
   if(!asrReady||!asrWorker){activeWorklet.port.postMessage({type:"ack",sequence:data.sequence});return}
   if(enrollmentSamples<ENROLLMENT_MAX_SAMPLES){const keep=Math.min(samples.length,ENROLLMENT_MAX_SAMPLES-enrollmentSamples);if(keep>0){enrollmentChunks.push(samples.subarray(0,keep).slice());enrollmentSamples+=keep}}
-  try{asrWorker.postMessage({type:"audio",samples,sequence:data.sequence},[samples.buffer])}
-  catch(error){asrOperationError=error;activeWorklet.port.postMessage({type:"ack",sequence:data.sequence})}
+  try{if(activeFileJob&&activePcmMediaElement?._vnnFileTranscription)activeFileJob.markPcmSubmitted();asrWorker.postMessage({type:"audio",samples,sequence:data.sequence},[samples.buffer])}
+  catch(error){asrOperationError=error;activeWorklet.port.postMessage({type:"ack",sequence:data.sequence});try{mediaElement?.pause()}catch{}}
  };
  sourceNode.connect(workletNode);
  silentNode=audioContext.createGain();silentNode.gain.value=0;
@@ -802,6 +790,7 @@ stopBtn.addEventListener("click",async()=>{
  }
 });
 $("#openAudioFromSettings").addEventListener("click",()=>$("#audioFileInput").click());
+$("#cancelFileTranscribeBtn").addEventListener("click",()=>activeFileJob?.cancel());
 $("#fileTranscribeBtn").addEventListener("click",async()=>{
  const video=$("#videoPreview"),button=$("#fileTranscribeBtn");
  if(!videoFile&&!audioBlob){status("先に音声・動画ファイルを選択してください");return}
@@ -810,25 +799,21 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
  button.disabled=true;$("#openAudioFromSettings").disabled=true;
  try{
   if(!asrReady&&!hasConfirmedModelSetup()&&!confirm("初回は日本語ASR・VAD・話者識別モデルをダウンロードします。完了後はオフラインで利用できます。続行しますか？"))return;
-  let fileAudioContextResume=null;
-  if(!videoFile&&audioBlob){
-   if(!audioContext||audioContext.state==="closed")audioContext=new AudioContext({latencyHint:"interactive"});
-   fileAudioContextResume=audioContext.resume();
-  }
+  activeFileJob=new window.VnnFilePipeline.FileJob({onCancel:()=>{try{video.pause();activePcmMediaElement?.pause()}catch(error){console.warn("Stopping cancelled file media failed",error)}}});
+  const job=activeFileJob,cancelButton=$("#cancelFileTranscribeBtn");
+  cancelButton.hidden=false;cancelButton.disabled=false;
   if(!asrReady)status("認識モデルを準備しています…",true);
-  await ensureAsr();
-  if(fileAudioContextResume)await fileAudioContextResume;
-  asrOperationError=null;
+  await ensureAsr();job.assertActive();asrOperationError=null;
   if(!videoFile){
    if(!audioBlob)throw new Error("音声ファイルが選択されていません");
    status("音声ファイルをデコードしています…",true);
    resetTranscriptPlaybackSegments();enrollmentChunks=[];enrollmentSamples=0;
    let decodedAudio=null;
-   const previewDuration=Number($("#fileAudioPreview").duration)||0;
-   // Decode at 16 kHz, but reserve for up to 8 source channels because
-   // decodeAudioData preserves the source channel count.
-   const estimatedDecodedBytes=previewDuration*16000*4*8;
-   if(audioBlob.size>64*1024*1024||previewDuration>0&&estimatedDecodedBytes>160*1024*1024){
+   const preview=$("#fileAudioPreview"),previewDuration=await getMediaDuration(preview);
+   job.assertActive();
+   // Unknown duration is not safe to decode wholesale on a constrained phone.
+   const estimatedDecodedBytes=previewDuration===null?Infinity:previewDuration*16000*4*8;
+   if(audioBlob.size>64*1024*1024||estimatedDecodedBytes>160*1024*1024){
     status("長時間音声のため低メモリ高速再生モードで解析します…",true);
     await transcribeAudioByFastPlayback();
    }else{
@@ -862,18 +847,27 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
    status("動画音声を高速解析しています…",true);video.play().catch(reject);
   });
   await stopLivePcm();
-  filePcmTimelineActive=false;filePcmTimeline=[];filePcmSampleCursor=0;
+  filePcmTimelineActive=false;filePcmTimeline.reset();filePcmSampleCursor=0;
   if(asrOperationError)throw asrOperationError;
   status("動画の文字起こしが完了しました");
  }catch(error){
   console.error("File transcription failed",error);
-  try{if(workletNode)await stopLivePcm()}catch(cleanupError){console.warn("Audio pipeline cleanup failed",cleanupError)}
-  status("ファイルの文字起こしに失敗しました: "+(error.message||"処理エラー"));
+  try{if(workletNode)await stopLivePcm({flushAsr:!job?.cancelled})}catch(cleanupError){console.warn("Audio pipeline cleanup failed",cleanupError)}
+  if(job?.cancelled||error?.name==="AbortError")status("ファイルの文字起こしをキャンセルしました");
+  else status("ファイルの文字起こしに失敗しました: "+(error.message||"処理エラー"));
  }finally{
-  filePcmTimelineActive=false;filePcmTimeline=[];filePcmSampleCursor=0;
-  fileTranscriptionRunning=false;
-  button.disabled=false;$("#openAudioFromSettings").disabled=false;
-  video.onended=null;video.onerror=null;video.onpause=null;video.playbackRate=1;video._vnnFileTranscription=false;filePcmTimelineActive=false;filePcmTimeline=[];filePcmSampleCursor=0;
+  if(job?.submittedPcm>0){
+   offlinePcmTransport.failAll(new Error("File job ended before PCM stream completed"));
+   try{asrWorker?.terminate()}catch{}
+   asrWorker=null;asrReady=false;asrStarting=null;
+  }
+  try{if(workletNode)await stopLivePcm({flushAsr:!job?.cancelled})}catch(cleanupError){console.warn("File PCM cleanup failed",cleanupError)}
+  filePcmTimelineActive=false;filePcmTimeline.reset();filePcmSampleCursor=0;
+  fileTranscriptionRunning=false;button.disabled=false;$("#openAudioFromSettings").disabled=false;
+  video.onended=null;video.onerror=null;video.onpause=null;video.playbackRate=1;video._vnnFileTranscription=false;
+  cancelButton.hidden=true;cancelButton.disabled=true;
+  if(activeFileJob===job)activeFileJob=null;
+  job?.finish();
  }
 });
 
@@ -918,7 +912,7 @@ $("#downloadAudioBtn").addEventListener("click",()=>{if(!audioBlob)return;const 
 $("#exportBtn").addEventListener("click",()=>{const blob=new Blob([textArea.value],{type:"text/plain;charset=utf-8"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="transcription.txt";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)});
 function loadHistory(){let list=[];try{list=JSON.parse(localStorage.getItem("voiceMemoHistory")||"[]")}catch{};historyEl.innerHTML="";if(!list.length){historyEl.innerHTML='<p class="hint">保存した履歴はここに表示されます。</p>';return}list.slice(0,30).forEach(item=>{const row=document.createElement("div");row.className="history-item";const label=document.createElement("span");label.textContent=item.date;const open=document.createElement("button");open.textContent="開く";open.onclick=()=>{const value=normalizeTranscriptText(item.text);if(transcriptTypingTimer)clearTimeout(transcriptTypingTimer);transcriptTypingTimer=0;transcriptQueue.length=0;resetTranscriptPlaybackSegments();transcriptLogicalLength=value.length;textArea.value=value;fitTranscriptArea();persistTranscript()};row.append(label,open);historyEl.append(row)})}
 $("#saveBtn").addEventListener("click",()=>{const value=textArea.value.trim();if(!value){status("保存するテキストがありません");return}let list=[];try{list=JSON.parse(localStorage.getItem("voiceMemoHistory")||"[]")}catch{};list.unshift({date:new Date().toLocaleString("ja-JP"),text:value});localStorage.setItem("voiceMemoHistory",JSON.stringify(list.slice(0,30)));loadHistory();status("履歴に保存しました")});
-$("#clearBtn").addEventListener("click",()=>{if(!confirm("文字起こしテキストと録音データをクリアしますか？"))return;if(transcriptTypingTimer)clearTimeout(transcriptTypingTimer);transcriptTypingTimer=0;transcriptQueue.length=0;transcriptLogicalLength=0;textArea.value="";fitTranscriptArea();persistTranscript();resetTranscriptPlaybackSegments();discardPlaybackAudio();clearAudioLocally();timerEl.textContent="00:00";status("待機中")});
+$("#clearBtn").addEventListener("click",async()=>{if(!confirm("文字起こしテキストと録音データをクリアしますか？"))return;if(activeFileJob)await activeFileJob.cancelAndWait();if(transcriptTypingTimer)clearTimeout(transcriptTypingTimer);transcriptTypingTimer=0;transcriptQueue.length=0;transcriptLogicalLength=0;textArea.value="";fitTranscriptArea();persistTranscript();resetTranscriptPlaybackSegments();discardPlaybackAudio();clearAudioLocally();timerEl.textContent="00:00";status("待機中")});
 loadHistory();
 restoreSavedAudio();
 $("#connection").textContent=navigator.onLine?"オンライン":"オフライン";
