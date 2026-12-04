@@ -23,14 +23,18 @@
     get pendingCount(){return this.pending.size;}
   }
   class FileJob {
-    constructor({onCancel}={}){this.id="file-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);this.controller=new AbortController();this.signal=this.controller.signal;this.cancelled=false;this.finished=false;this.submittedPcm=0;this.onCancel=onCancel;this.cleanups=[];this.disposed=false;this.done=new Promise(resolve=>{this.resolveDone=resolve;});}
-    assertActive(){if(this.signal.aborted){const error=new Error("File transcription was cancelled");error.name="AbortError";throw error;}}
+    constructor({onCancel}={}){this.id="file-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);this.controller=new AbortController();this.signal=this.controller.signal;this.state="preparing";this.cancelled=false;this.finished=false;this.submittedPcm=0;this.onCancel=onCancel;this.cleanups=[];this.disposed=false;this.disposing=null;this.done=new Promise(resolve=>{this.resolveDone=resolve;});}
+    setState(next){const allowed={preparing:["streaming","flushing","completed","failed","cancelled"],streaming:["flushing","completed","failed","cancelled"],flushing:["completed","failed","cancelled"],completed:[],failed:[],cancelled:[]};if(this.state===next)return;if(!allowed[this.state]?.includes(next))throw new Error("Invalid file job transition: "+this.state+" -> "+next);this.state=next;}
+    assertActive(){if(this.signal.aborted||this.state==="failed"||this.state==="cancelled"){const error=this.signal.reason instanceof Error?this.signal.reason:new Error(this.state==="failed"?"File transcription failed":"File transcription was cancelled");error.name=this.state==="failed"?"Error":"AbortError";throw error;}}
     markPcmSubmitted(){this.submittedPcm++;}
     defer(cleanup){if(typeof cleanup!=="function")return;if(this.disposed){Promise.resolve().then(cleanup).catch(error=>console.warn("Late file resource cleanup failed",error));return;}this.cleanups.push(cleanup);}
-    async dispose(){if(this.disposed)return;this.disposed=true;for(const cleanup of this.cleanups.splice(0).reverse()){try{await cleanup();}catch(error){console.warn("File resource cleanup failed",error);}}}
-    cancel(){if(this.finished||this.cancelled)return;this.cancelled=true;this.controller.abort();try{this.onCancel?.();}catch(error){console.warn("File job cancellation hook failed",error);}}
+    async dispose(){if(this.disposing)return this.disposing;this.disposed=true;this.disposing=(async()=>{for(const cleanup of this.cleanups.splice(0).reverse()){try{await cleanup();}catch(error){console.warn("File resource cleanup failed",error);}}})();return this.disposing;}
+    stopWith(error,state){if(this.finished||["completed","failed","cancelled"].includes(this.state))return;this.state=state;this.cancelled=state==="cancelled";this.controller.abort(error);try{this.onCancel?.(error);}catch(hookError){console.warn("File job stop hook failed",hookError);}}
+    cancel(){if(this.state==="completed"||this.state==="failed"||this.state==="cancelled")return;const error=new Error("File transcription was cancelled");error.name="AbortError";this.stopWith(error,"cancelled");}
+    fail(error){if(this.state==="completed"||this.state==="failed"||this.state==="cancelled")return;this.stopWith(error instanceof Error?error:new Error(String(error||"File transcription failed")),"failed");}
+    complete(){if(this.state!=="completed")this.setState("completed");}
     async cancelAndWait(){this.cancel();if(!this.finished)await this.done;}
-    async finish(){if(this.finished)return;await this.dispose();this.finished=true;this.resolveDone();}
+    async finish(){if(this.finished)return;await this.dispose();if(!["completed","failed","cancelled"].includes(this.state))this.fail(new Error("File job finished without a terminal result"));this.finished=true;this.resolveDone();}
   }
   class MediaTimeline {
     constructor(){this.segments=[];}
