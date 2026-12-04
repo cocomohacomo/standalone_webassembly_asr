@@ -510,7 +510,34 @@ async function transcribeDecodedAudioBuffer(decoded){
   if(Math.floor(seconds)%10===0)status("音声を高速認識中… "+Math.floor(seconds)+"/"+Math.ceil(total/16000)+"秒",true);
  }
 }
-async function transcribeAudioByFastPlayback(){
+async async function seekMediaToStart(media){
+ if(media.readyState<1)await new Promise((resolve,reject)=>{
+  let timer=0;
+  const cleanup=()=>{clearTimeout(timer);media.removeEventListener("loadedmetadata",onReady);media.removeEventListener("error",onError)};
+  const onReady=()=>{cleanup();resolve()};
+  const onError=()=>{cleanup();reject(new Error("動画メタデータを読み込めませんでした"))};
+  timer=setTimeout(()=>{cleanup();reject(new Error("動画メタデータの読み込みがタイムアウトしました"))},15000);
+  media.addEventListener("loadedmetadata",onReady,{once:true});
+  media.addEventListener("error",onError,{once:true});
+ });
+ if(!Number.isFinite(media.duration)||media.duration<=0)throw new Error("動画の長さを取得できません");
+ if(Math.abs(Number(media.currentTime)||0)<0.01&&!media.seeking)return;
+ await new Promise((resolve,reject)=>{
+  let timer=0,settled=false;
+  const cleanup=()=>{clearTimeout(timer);media.removeEventListener("seeked",onSeeked);media.removeEventListener("error",onError)};
+  const finish=error=>{if(settled)return;settled=true;cleanup();error?reject(error):resolve()};
+  const onSeeked=()=>Math.abs(media.currentTime)<0.05?finish():null;
+  const onError=()=>finish(new Error("動画の先頭シークに失敗しました"));
+  timer=setTimeout(()=>finish(new Error("動画の先頭シークがタイムアウトしました")),15000);
+  media.addEventListener("seeked",onSeeked);
+  media.addEventListener("error",onError);
+  try{
+   media.currentTime=0;
+   if(!media.seeking&&Math.abs(media.currentTime)<0.05)finish();
+  }catch(error){finish(error)}
+ });
+}
+function transcribeAudioByFastPlayback(){
  if(!audioUrl)throw new Error("音声ファイルの再生URLがありません");
  if(!audioContext||audioContext.state==="closed")audioContext=new AudioContext({latencyHint:"interactive"});
  const fileMedia=new Audio();
@@ -665,10 +692,14 @@ async function stopLivePcm({flushAsr=true}={}){
  }catch(error){flushError=error}
  try{activeWorklet?.disconnect();activeSource?.disconnect();silentNode?.disconnect()}catch(error){console.warn("PCM graph disconnect failed",error)}
  if(activeSource===videoSourceNode)videoPlaybackConnected=false;
+ const completedMediaElement=activePcmMediaElement;
+ if(completedMediaElement===document.querySelector("#videoPreview")){
+  try{completedMediaElement.playbackRate=1;completedMediaElement._vnnFileTranscription=false}
+  catch(error){console.warn("Video playback-rate reset failed",error)}
+ }
  activePcmMediaElement=null;
  silentNode=null;workletNode=null;sourceNode=null;
  if(flushAsr&&asrReady){status("録音停止: ASRが最後の認識結果を確定しています…",true);try{await waitForAsrFlush()}catch(error){flushError=flushError||error}}
- if(activePcmMediaElement===document.querySelector("#videoPreview")){try{activePcmMediaElement.playbackRate=1}catch(error){console.warn("Video playback-rate reset failed",error)}}
  try{activeWorklet?.port.close();if(audioContext&&audioContext.state==="running")await audioContext.suspend()}catch(error){console.warn("PCM context suspend failed",error)}
  if(flushError)throw flushError;
 }
@@ -794,7 +825,9 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
    resetTranscriptPlaybackSegments();enrollmentChunks=[];enrollmentSamples=0;
    let decodedAudio=null;
    const previewDuration=Number($("#fileAudioPreview").duration)||0;
-   const estimatedDecodedBytes=previewDuration*16000*4*2;
+   // Decode at 16 kHz, but reserve for up to 8 source channels because
+   // decodeAudioData preserves the source channel count.
+   const estimatedDecodedBytes=previewDuration*16000*4*8;
    if(audioBlob.size>64*1024*1024||previewDuration>0&&estimatedDecodedBytes>160*1024*1024){
     status("長時間音声のため低メモリ高速再生モードで解析します…",true);
     await transcribeAudioByFastPlayback();
@@ -817,7 +850,9 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
   }
   resetTranscriptPlaybackSegments();discardPlaybackAudio();enrollmentChunks=[];enrollmentSamples=0;
   if(!audioContext||audioContext.state==="closed")audioContext=new AudioContext({latencyHint:"interactive"});
-  video.currentTime=0;video._vnnFileTranscription=true;video.playbackRate=4;video.preservesPitch=true;video.webkitPreservesPitch=true;
+  video.pause();
+  await seekMediaToStart(video);
+  video._vnnFileTranscription=true;video.playbackRate=4;video.preservesPitch=true;video.webkitPreservesPitch=true;
   if(!videoSourceNode)videoSourceNode=audioContext.createMediaElementSource(video);
   await connectLivePcmSource(videoSourceNode,null,video,null,{blockSamples:16000,maxPending:50});
   await new Promise((resolve,reject)=>{
