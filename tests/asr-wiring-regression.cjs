@@ -88,9 +88,11 @@ const rateContext = {
 };
 const updateRate = vm.runInNewContext(rateFunction + "; updateFilePlaybackRate", rateContext);
 const mapFunction = extractFunction(app, "function mapFilePcmTime(");
+const timelineForMap = new MediaTimeline();
+timelineForMap.append({ pcmStart: 0, pcmEnd: 1, mediaStart: 2, mediaEnd: 6 });
 const mapTime = vm.runInNewContext(mapFunction + "; mapFilePcmTime", {
   filePcmTimelineActive: true,
-  filePcmTimeline: [{ pcmStart: 0, pcmEnd: 1, mediaStart: 2, mediaEnd: 6 }]
+  filePcmTimeline: timelineForMap
 });
 assert.equal(mapTime(0.5), 4, "accelerated playback timestamps must map back to original media time");
 
