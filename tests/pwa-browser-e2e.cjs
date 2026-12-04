@@ -599,6 +599,38 @@ async function verifySpeakerLabelPreservesTimestamp(page) {
   console.log("SPEAKER_LABEL_TIMESTAMP_E2E_SUCCESS " + JSON.stringify(result));
 }
 
+async function verifyVideoSeekToStart(page) {
+  const result = await page.evaluate(async () => {
+    const listeners = new Map();
+    const media = {
+      readyState: 1,
+      duration: 30,
+      seeking: false,
+      _time: 18,
+      addEventListener(type, callback) {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type).add(callback);
+      },
+      removeEventListener(type, callback) { listeners.get(type)?.delete(callback); },
+      get currentTime() { return this._time; },
+      set currentTime(value) {
+        this._time = Number(value);
+        this.seeking = true;
+        queueMicrotask(() => {
+          this.seeking = false;
+          for (const callback of [...(listeners.get("seeked") || [])]) callback();
+        });
+      }
+    };
+    await seekMediaToStart(media);
+    return { currentTime: media.currentTime, seeking: media.seeking };
+  });
+  if (result.currentTime !== 0 || result.seeking) {
+    throw new Error("VIDEO_SEEK_START_E2E: transcription did not wait for the source-start seek " + JSON.stringify(result));
+  }
+  console.log("VIDEO_SEEK_START_E2E_SUCCESS " + JSON.stringify(result));
+}
+
 async function verifyVideoPlaybackAudioRoute(page) {
   const result = await page.evaluate(async () => {
     const saved = { context: audioContext, source: videoSourceNode, connected: videoPlaybackConnected, promise: videoPlaybackConnectionPromise, worklet: workletNode, node: sourceNode };
@@ -942,6 +974,7 @@ async function startAndRecognize(page, label) {
     await verifyTranscriptModeControls(page);
     await verifyTranscriptInsertionOrder(page);
     await verifySystemAudioCaptureOptions(page);
+    await verifyVideoSeekToStart(page);
     await verifySelectableSharing(page);
     await startAndRecognize(page, "ONLINE");
     await verifyFilePreviewAndTranscription(page);
