@@ -668,11 +668,11 @@ function waitForAsrFlush(){
   try{worker.postMessage({type:"flush"})}catch(error){finish(error)}
  });
 }
-async function stopLivePcm({flushAsr=true}={}){
+async function stopLivePcm({flushAsr=true,drainWorklet=true}={}){
  const activeWorklet=workletNode,activeSource=sourceNode;let flushError=null;
  if(fileMediaClockTimer){clearInterval(fileMediaClockTimer);fileMediaClockTimer=0;}
  try{
-  if(activeWorklet)await new Promise((resolve,reject)=>{
+  if(activeWorklet&&drainWorklet)await new Promise((resolve,reject)=>{
    let settled=false,timer=0;
    const finish=error=>{if(settled)return;settled=true;clearTimeout(timer);pendingPcmFlush=null;error?reject(error):resolve()};
    pendingPcmFlush=()=>finish();
@@ -803,6 +803,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
  try{
   if(!asrReady&&!hasConfirmedModelSetup()&&!confirm("初回は日本語ASR・VAD・話者識別モデルをダウンロードします。完了後はオフラインで利用できます。続行しますか？"))return;
   job=new window.VnnFilePipeline.FileJob({onCancel:()=>{try{video.pause();activePcmMediaElement?.pause()}catch(error){console.warn("Stopping cancelled file media failed",error)}}});
+  job.defer(async()=>{if(workletNode)await stopLivePcm({flushAsr:false,drainWorklet:false});filePcmTimelineActive=false;filePcmTimeline.reset();filePcmSampleCursor=0;video.onended=null;video.onerror=null;video.onpause=null;video.playbackRate=1;video._vnnFileTranscription=false;});
   activeFileJob=job;cancelButton.hidden=false;cancelButton.disabled=false;
   if(!asrReady)status("認識モデルを準備しています…",true);
   await ensureAsr();job.assertActive();asrOperationError=null;
@@ -855,7 +856,6 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
   status("動画の文字起こしが完了しました");jobCompleted=true;
  }catch(error){
   console.error("File transcription failed",error);
-  try{if(workletNode)await stopLivePcm({flushAsr:!job?.cancelled})}catch(cleanupError){console.warn("Audio pipeline cleanup failed",cleanupError)}
   if(job?.cancelled||error?.name==="AbortError")status("ファイルの文字起こしをキャンセルしました");
   else status("ファイルの文字起こしに失敗しました: "+(error.message||"処理エラー"));
  }finally{
@@ -864,13 +864,11 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
    try{asrWorker?.terminate()}catch{}
    asrWorker=null;asrReady=false;asrStarting=null;
   }
-  try{if(workletNode)await stopLivePcm({flushAsr:!job?.cancelled})}catch(cleanupError){console.warn("File PCM cleanup failed",cleanupError)}
+  await job?.finish();
   filePcmTimelineActive=false;filePcmTimeline.reset();filePcmSampleCursor=0;
   fileTranscriptionRunning=false;button.disabled=false;$("#openAudioFromSettings").disabled=false;
-  video.onended=null;video.onerror=null;video.onpause=null;video.playbackRate=1;video._vnnFileTranscription=false;
   cancelButton.hidden=true;cancelButton.disabled=true;
   if(activeFileJob===job)activeFileJob=null;
-  job?.finish();
  }
 });
 

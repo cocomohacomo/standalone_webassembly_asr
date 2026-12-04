@@ -23,12 +23,14 @@
     get pendingCount(){return this.pending.size;}
   }
   class FileJob {
-    constructor({onCancel}={}){this.id="file-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);this.controller=new AbortController();this.signal=this.controller.signal;this.cancelled=false;this.finished=false;this.submittedPcm=0;this.onCancel=onCancel;this.done=new Promise(resolve=>{this.resolveDone=resolve;});}
+    constructor({onCancel}={}){this.id="file-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);this.controller=new AbortController();this.signal=this.controller.signal;this.cancelled=false;this.finished=false;this.submittedPcm=0;this.onCancel=onCancel;this.cleanups=[];this.disposed=false;this.done=new Promise(resolve=>{this.resolveDone=resolve;});}
     assertActive(){if(this.signal.aborted){const error=new Error("File transcription was cancelled");error.name="AbortError";throw error;}}
     markPcmSubmitted(){this.submittedPcm++;}
+    defer(cleanup){if(typeof cleanup!=="function")return;if(this.disposed){Promise.resolve().then(cleanup).catch(error=>console.warn("Late file resource cleanup failed",error));return;}this.cleanups.push(cleanup);}
+    async dispose(){if(this.disposed)return;this.disposed=true;for(const cleanup of this.cleanups.splice(0).reverse()){try{await cleanup();}catch(error){console.warn("File resource cleanup failed",error);}}}
     cancel(){if(this.finished||this.cancelled)return;this.cancelled=true;this.controller.abort();try{this.onCancel?.();}catch(error){console.warn("File job cancellation hook failed",error);}}
     async cancelAndWait(){this.cancel();if(!this.finished)await this.done;}
-    finish(){if(this.finished)return;this.finished=true;this.resolveDone();}
+    async finish(){if(this.finished)return;await this.dispose();this.finished=true;this.resolveDone();}
   }
   class MediaTimeline {
     constructor(){this.segments=[];}
