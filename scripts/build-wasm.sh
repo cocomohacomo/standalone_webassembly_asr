@@ -20,7 +20,8 @@ emcmake cmake -S "${ROOT}/wasm" -B "${BUILD_DIR}" \
   -DCMAKE_BUILD_TYPE=Release \
   -DENGINE_SOURCE_DIR="${ENGINE_SOURCE_DIR}" \
   -DSHERPA_ONNX_ROOT="${SHERPA_ONNX_ROOT}" \
-  -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -fexceptions"
+  -DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG -msimd128" \
+  -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -msimd128 -fexceptions"
 
 cmake --build "${BUILD_DIR}" --target sherpa_embed_asr_wasm --parallel "${BUILD_JOBS:-2}"
 test -f "${BUILD_DIR}/sherpa_embed_asr_wasm.js"
