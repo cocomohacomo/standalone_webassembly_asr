@@ -861,7 +861,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
   job.setMediaDuration(video.duration);resetTranscriptPlaybackSegments();discardPlaybackAudio();enrollmentChunks=[];enrollmentSamples=0;
   if(!audioContext||audioContext.state==="closed")audioContext=new AudioContext({latencyHint:"interactive"});
   video.pause();
-  await seekMediaToStart(video);job.assertActive();
+  await seekMediaToStart(video);job.assertActive();job.setMediaDuration(video.duration);
   video._vnnFileTranscription=true;video.playbackRate=4;video.preservesPitch=true;video.webkitPreservesPitch=true;
   if(!videoSourceNode)videoSourceNode=audioContext.createMediaElementSource(video);
   await connectLivePcmSource(videoSourceNode,null,video,null,{blockSamples:16000,maxPending:50});
