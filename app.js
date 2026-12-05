@@ -886,13 +886,14 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
    try{asrWorker?.terminate()}catch{}
    asrWorker=null;asrReady=false;asrStarting=null;
   }
-  await job?.finish();
+  await job?.finish({deferDone:true});
   if(transcriptSnapshot&&!jobCompleted)restoreFileTranscriptSnapshot(transcriptSnapshot);
   textArea.readOnly=previousReadOnly;if(modeButton)modeButton.disabled=previousModeDisabled;
   filePcmTimelineActive=false;filePcmTimeline.reset();filePcmSampleCursor=0;
   fileTranscriptionRunning=false;button.disabled=false;$("#openAudioFromSettings").disabled=false;
   cancelButton.hidden=true;cancelButton.disabled=true;
   if(activeFileJob===job)activeFileJob=null;
+  job?.finalize();
  }
 });
 
