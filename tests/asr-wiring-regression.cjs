@@ -172,7 +172,7 @@ assert.ok(Math.abs(timedBlock.mediaEnd - 9) < 0.001, "worklet should stamp media
   await assert.rejects(third, error => error.name === "AbortError");
   assert.equal(transport.pendingCount, 0);
 const job = new FileJob(); job.startProcessing(); job.setMediaDuration(10); job.setMemoryEstimate(4096); job.recordPcmAckWait(3); job.recordAsr(2); job.observeQueue(7); job.markPcmSubmitted(); assert.equal(job.submittedPcm, 1); assert.equal(job.state, "streaming"); job.beginFlush(); assert.equal(job.state, "flushing"); job.complete(); assert.equal(job.state, "completed");
-const cancelledJob = new FileJob(); cancelledJob.cancel(); assert.equal(cancelledJob.state, "cancelled"); assert.throws(() => cancelledJob.assertActive(), error => error.name === "AbortError"); await cancelledJob.finish();
+const cancelledJob = new FileJob(); cancelledJob.cancel(); assert.equal(cancelledJob.state, "cancelled"); assert.throws(() => cancelledJob.assertActive(), error => error.name === "AbortError"); await cancelledJob.finish({ deferDone: true }); let cancelWaitResolved = false; cancelledJob.done.then(() => { cancelWaitResolved = true; }); await Promise.resolve(); assert.equal(cancelWaitResolved, false, "cancelAndWait must remain pending until UI rollback is finalized"); cancelledJob.finalize(); await cancelledJob.done; assert.equal(cancelWaitResolved, true);
   let cleanupOrder = [];
   job.defer(() => cleanupOrder.push("first"));
   job.defer(async () => cleanupOrder.push("second"));
