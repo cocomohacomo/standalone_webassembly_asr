@@ -80,7 +80,16 @@ target_link_options(sherpa_embed_asr_wasm PRIVATE
 if(WASM_ASR_ENABLE_PTHREADS)
   target_link_options(sherpa_embed_asr_wasm PRIVATE "-pthread" "-sPTHREAD_POOL_SIZE=3")
 endif()
-if(NOT SHERPA_EMBED_ASR_HAS_TRUNK)
-  message(FATAL_ERROR "CAM++ trunk backend was requested but its ONNX Runtime / kaldi-native-fbank dependencies were not built")
+# Validate the prerequisites in the parent scope. The upstream engine's
+# SHERPA_EMBED_ASR_HAS_TRUNK variable is directory-local and cannot be tested
+# from this application directory after add_subdirectory().
+find_library(WASM_ASR_ONNXRUNTIME_LIB
+  NAMES onnxruntime libonnxruntime
+  PATHS "${SHERPA_ONNX_ROOT}/lib"
+  NO_DEFAULT_PATH
+  NO_CMAKE_FIND_ROOT_PATH)
+if(NOT WASM_ASR_ONNXRUNTIME_LIB OR
+   NOT EXISTS "${_engine_build_src}/third_party/ort_c_api/include/onnxruntime_c_api.h")
+  message(FATAL_ERROR "CAM++ trunk requested but the pinned ONNX Runtime archive or vendored C API headers are missing")
 endif()
 set_target_properties(sherpa_embed_asr_wasm PROPERTIES SUFFIX ".js")
