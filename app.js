@@ -673,13 +673,14 @@ function waitForAsrFlush({signal}={}){
  if(activeFileJob&&(activeFileJob.state==="preparing"||activeFileJob.state==="streaming"))activeFileJob.beginFlush();
  if(signal?.aborted){const error=new Error("File transcription was cancelled");error.name="AbortError";return Promise.reject(error)}
  if(!asrReady||!asrWorker)return Promise.resolve();
- const worker=asrWorker;
+ const worker=asrWorker,flushStartedAt=performance.now();
  return new Promise((resolve,reject)=>{
   let timeout=0,abortListener=null;
   const finish=error=>{
    if(pendingAsrFlush!==pending)return;
    clearTimeout(timeout);pendingAsrFlush=null;
    if(signal&&abortListener)signal.removeEventListener("abort",abortListener);
+   activeFileJob?.recordStage("flushMs",performance.now()-flushStartedAt);
    if(error)reject(error);else resolve();
   };
   const pending={worker,resolve:()=>finish(),reject:error=>finish(error)};
