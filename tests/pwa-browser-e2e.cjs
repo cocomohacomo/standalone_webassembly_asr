@@ -656,55 +656,11 @@ async function verifyVideoPlaybackAudioRoute(page) {
 }
 
 async function verifyVideoFileTranscription(page) {
-  const fixture = await page.evaluate(async () => {
-    if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream ||
-        !MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus")) {
-      throw new Error("VIDEO_FILE_E2E: browser cannot create a playable WebM fixture");
-    }
-    const canvas = document.createElement("canvas");
-    canvas.width = 320; canvas.height = 180;
-    const context2d = canvas.getContext("2d");
-    const stream = canvas.captureStream(24);
-    const audioContext = new AudioContext();
-    await audioContext.resume();
-    const oscillator = audioContext.createOscillator();
-    const gain = audioContext.createGain();
-    const destination = audioContext.createMediaStreamDestination();
-    oscillator.frequency.value = 440;
-    gain.gain.value = 0.025;
-    oscillator.connect(gain).connect(destination);
-    for (const track of destination.stream.getAudioTracks()) stream.addTrack(track);
-    const recorder = new MediaRecorder(stream, { mimeType: "video/webm;codecs=vp8,opus" });
-    const chunks = [];
-    recorder.addEventListener("dataavailable", event => { if (event.data.size) chunks.push(event.data); });
-    const stopped = new Promise(resolve => recorder.addEventListener("stop", resolve, { once: true }));
-    recorder.start(100);
-    oscillator.start();
-    const start = performance.now();
-    while (performance.now() - start < 2800) {
-      const elapsed = (performance.now() - start) / 1000;
-      context2d.fillStyle = "#102030";
-      context2d.fillRect(0, 0, canvas.width, canvas.height);
-      context2d.fillStyle = "#ffffff";
-      context2d.font = "24px sans-serif";
-      context2d.fillText("Video pipeline " + elapsed.toFixed(1), 20, 90);
-      await new Promise(requestAnimationFrame);
-    }
-    oscillator.stop();
-    recorder.stop();
-    await stopped;
-    stream.getTracks().forEach(track => track.stop());
-    await audioContext.close();
-    const blob = new Blob(chunks, { type: recorder.mimeType });
-    if (!blob.size) throw new Error("VIDEO_FILE_E2E: generated WebM fixture is empty");
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    let binary = "";
-    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-    }
-    return { base64: btoa(binary), size: blob.size, mimeType: recorder.mimeType };
-  });
-  const buffer = Buffer.from(fixture.base64, "base64");
+  const videoFixturePath = process.env.PWA_TEST_VIDEO;
+  if (!videoFixturePath) throw new Error("VIDEO_FILE_E2E: PWA_TEST_VIDEO must point to a finalized WebM fixture");
+  const buffer = require("node:fs").readFileSync(videoFixturePath);
+  const fixture = { size: buffer.length, mimeType: "video/webm" };
+  if (!buffer.length) throw new Error("VIDEO_FILE_E2E: generated WebM fixture is empty");
   await page.locator("#audioFileInput").setInputFiles({
     name: "file-pipeline-e2e.webm", mimeType: fixture.mimeType, buffer
   });
