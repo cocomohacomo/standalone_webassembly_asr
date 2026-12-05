@@ -8,6 +8,9 @@ require("../web/audio/file-pipeline.js");
 const { PcmAckTransport, FileJob, MediaTimeline } = globalThis.VnnFilePipeline;
 const exportsCpp = fs.readFileSync("src/wasm_exports.cpp", "utf8");
 const serviceWorker = fs.readFileSync("sw.js", "utf8");
+const wasmBuild = fs.readFileSync("scripts/build-wasm.sh", "utf8");
+const sherpaWasmBuild = fs.readFileSync("scripts/build-sherpa-onnx-wasm.sh", "utf8");
+const wasmCmake = fs.readFileSync("wasm/CMakeLists.txt", "utf8");
 
 // Speaker labels must update both rendered text offsets and the logical cursor.
 assert.match(app, /function applySpeakerLabelToTranscript\(data\)[\s\S]*?transcriptLogicalLength\s*\+=\s*delta/);
@@ -22,6 +25,24 @@ const renameCase = worker.slice(worker.indexOf('case "speaker-rename"'), worker.
 const deleteCase = worker.slice(worker.indexOf('case "speaker-delete"'), worker.indexOf('case "speaker-label"'));
 assert.match(renameCase, /await persistVoiceprints\(\)/);
 assert.match(deleteCase, /await persistVoiceprints\(\)/);
+
+// WASM hot path must use the same segment-level finalization unit as the optimized library path.
+assert.match(worker, /asr_unit=segment/);
+assert.match(worker, /parallel_workers=1/); // pthreads are deliberately unavailable in this Pages build.
+
+// SIMD128 must be enabled consistently for sherpa-onnx, the engine core and final module.
+assert.match(wasmBuild, /CMAKE_CXX_FLAGS_RELEASE=.*-msimd128/);
+assert.match(sherpaWasmBuild, /CMAKE_CXX_FLAGS_RELEASE=.*-msimd128/);
+assert.match(wasmCmake, /target_compile_options\(sherpa_embed_asr_wasm PRIVATE -O3 -msimd128/);
+assert.match(wasmCmake, /"-msimd128"/);
+
+// Flush exports native stage timing so ASR and diarization costs are not conflated with browser transport.
+const filePipeline = fs.readFileSync("web/audio/file-pipeline.js", "utf8");
+assert.ok(exportsCpp.includes("wasm_asr_stats_json(void)") && exportsCpp.includes("asr_engine_stats_json"));
+assert.ok(wasmCmake.includes("_wasm_asr_stats_json"));
+assert.ok(worker.includes('type: "engine-stats", stats: jsonFrom(runtime._wasm_asr_stats_json())'));
+assert.ok(app.includes('data.type==="engine-stats"') && app.includes("metrics.engineStats"));
+assert.ok(filePipeline.includes("engineStats:null"));
 
 // WASM wrappers normalize error state rather than exposing stale/empty errors.
 assert.match(exportsCpp, /int EngineResult\(int rc,const char\* fallback\)/);

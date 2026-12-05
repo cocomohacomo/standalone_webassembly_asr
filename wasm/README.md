@@ -38,8 +38,12 @@ now fail CMake configuration instead of silently producing an ASR-less build.
 - `asr-event`: emitted with event type, text, speaker and timestamps from the
   native C API callback.
 
-The WASM profile uses one ASR thread and does not compile the optional
-CAM++ trunk backend. Speaker-only backfill explicitly selects the standard
+The WASM profile compiles the sherpa-onnx archives, engine core, and final module with
+Emscripten SIMD128 (`-msimd128`). The worker uses segment-level finalization
+(`asr_unit=segment`) for the diarized streaming path. It keeps
+`parallel_workers=1`: this GitHub Pages build does not enable pthreads /
+SharedArrayBuffer, so the native Phase 24 multi-worker overlap cannot be enabled
+safely here. The optional CAM++ trunk backend is also not compiled in this build. Speaker-only backfill explicitly selects the standard
 sherpa-onnx CAM++ embedding extractor (`embed_backend="host"`) using the
 unsplit model already listed in `MODEL_FILES`. It disables overlap/aizuchi
 segmentation for this path, so the pyannote segmentation model and optional

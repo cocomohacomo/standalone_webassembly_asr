@@ -52,8 +52,9 @@ add_executable(sherpa_embed_asr_wasm "${CMAKE_CURRENT_LIST_DIR}/../src/wasm_expo
 target_link_libraries(sherpa_embed_asr_wasm PRIVATE sherpa_embed_asr "-Wl,--start-group" ${SHERPA_ONNX_STATIC_LIBS} "-Wl,--end-group")
 target_include_directories(sherpa_embed_asr_wasm PRIVATE
   "${ENGINE_SOURCE_DIR}/include" "${SHERPA_ONNX_ROOT}/include")
-target_compile_options(sherpa_embed_asr_wasm PRIVATE -O3 -fexceptions)
+target_compile_options(sherpa_embed_asr_wasm PRIVATE -O3 -msimd128 -fexceptions)
 target_link_options(sherpa_embed_asr_wasm PRIVATE
+  "-msimd128"
   "-sALLOW_MEMORY_GROWTH=1"
   "-sINITIAL_MEMORY=268435456"
   "-sSTACK_SIZE=8388608"
@@ -61,6 +62,6 @@ target_link_options(sherpa_embed_asr_wasm PRIVATE
   "-sENVIRONMENT=web,worker,node"
   "-sMODULARIZE=1"
   "-sEXPORT_NAME=createSherpaEmbedAsr"
-  "-sEXPORTED_FUNCTIONS=['_malloc','_free','_wasm_asr_options_dump','_wasm_asr_create','_wasm_asr_push_pcm','_wasm_asr_flush','_wasm_asr_destroy','_wasm_asr_last_error','_wasm_asr_diarization_available','_wasm_asr_speaker_batch_create','_wasm_asr_speaker_batch_add','_wasm_asr_speaker_batch_destroy','_wasm_asr_speaker_batch_last_error','_wasm_asr_voiceprint_available','_wasm_asr_speakers_json','_wasm_asr_voiceprint_profiles','_wasm_asr_voiceprint_suggest','_wasm_asr_enroll_speaker','_wasm_asr_rename_speaker','_wasm_asr_delete_voiceprint','_wasm_asr_label_speaker','_wasm_asr_reject_speaker','_wasm_asr_unlabel_speaker','_wasm_asr_merge_speakers','_wasm_asr_relabel','_wasm_asr_voiceprint_save']"
+  "-sEXPORTED_FUNCTIONS=['_malloc','_free','_wasm_asr_options_dump','_wasm_asr_create','_wasm_asr_push_pcm','_wasm_asr_flush','_wasm_asr_destroy','_wasm_asr_last_error','_wasm_asr_diarization_available','_wasm_asr_stats_json','_wasm_asr_speaker_batch_create','_wasm_asr_speaker_batch_add','_wasm_asr_speaker_batch_destroy','_wasm_asr_speaker_batch_last_error','_wasm_asr_voiceprint_available','_wasm_asr_speakers_json','_wasm_asr_voiceprint_profiles','_wasm_asr_voiceprint_suggest','_wasm_asr_enroll_speaker','_wasm_asr_rename_speaker','_wasm_asr_delete_voiceprint','_wasm_asr_label_speaker','_wasm_asr_reject_speaker','_wasm_asr_unlabel_speaker','_wasm_asr_merge_speakers','_wasm_asr_relabel','_wasm_asr_voiceprint_save']"
   "-sEXPORTED_RUNTIME_METHODS=['UTF8ToString','stringToNewUTF8','FS','HEAPF32']")
 set_target_properties(sherpa_embed_asr_wasm PROPERTIES SUFFIX ".js")
