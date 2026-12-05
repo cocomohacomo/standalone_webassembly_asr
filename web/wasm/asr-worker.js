@@ -192,10 +192,12 @@ self.onmessage = async ({ data }) => {
           ? data.samples : new Float32Array(data.samples);
         if (!samples.length) { if (data.sequence !== undefined) self.postMessage({ type: "audio-ack", sequence: data.sequence }); break; }
         if (samples.length > AUDIO_SCRATCH_SAMPLES) throw new Error("PCM chunk exceeds reusable input buffer capacity");
+        const startedAt = performance.now();
         runtime.HEAPF32.set(samples, audioScratchPtr >>> 2);
         const rc = runtime._wasm_asr_push_pcm(audioScratchPtr, samples.length);
+        const processingMs = performance.now() - startedAt;
         if (rc !== 0) throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
-        if (data.sequence !== undefined) self.postMessage({ type: "audio-ack", sequence: data.sequence });
+        if (data.sequence !== undefined) self.postMessage({ type: "audio-ack", sequence: data.sequence, processingMs });
         break;
       }
       case "speaker-backfill-start": {
