@@ -39,20 +39,42 @@ now fail CMake configuration instead of silently producing an ASR-less build.
   native C API callback.
 
 The WASM profile compiles the sherpa-onnx archives, engine core, and final module with
-Emscripten SIMD128 (`-msimd128`). The worker uses segment-level finalization
-(`asr_unit=segment`) for the diarized streaming path. It keeps
-`parallel_workers=1`: this GitHub Pages build does not enable pthreads /
-SharedArrayBuffer, so the native Phase 24 multi-worker overlap cannot be enabled
-safely here. The optional CAM++ trunk backend is also not compiled in this build. Speaker-only backfill explicitly selects the standard
-sherpa-onnx CAM++ embedding extractor (`embed_backend="host"`) using the
-unsplit model already listed in `MODEL_FILES`. It disables overlap/aizuchi
-segmentation for this path, so the pyannote segmentation model and optional
-punctuation weights are not required. The backfill keeps one native
-`OnlineSpeakerClusterer` alive for the whole transcript pass, receives only
-the PCM window for each existing utterance plus 120 ms context, and attaches
-speaker IDs to the existing chunks without rerunning ASR or changing their
-text/timestamps. The settings UI's expected speaker count is passed as
-`DiarizationOptions.expected_speakers` (a clustering prior, not a hard cap).
+Emscripten SIMD128 (`-msimd128`). The pinned engine's CAM++ trunk implementation is
+now compiled as well. The streaming worker requests segment finalization,
+trunk embedding with trunk-share, ASR/diarization overlap, and a 0.5-second
+turn-commit interval. If the split CAM++ files are absent, the library retains
+its documented host-extractor fallback; the existing unsplit CAM++ model is
+still used for speaker-only backfill.
+
+The default GitHub Pages build remains single-threaded because GitHub Pages
+does not provide configurable COOP/COEP response headers. It therefore keeps
+`parallel_workers=1`. A separate threaded profile can be built with:
+
+```bash
+WASM_ASR_ENABLE_PTHREADS=ON ./scripts/build-wasm.sh
+```
+
+That profile enables Emscripten pthreads and prewarms three worker threads,
+and selects `parallel_workers=3` in the engine. It must only be hosted with
+`Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp` so the page is cross-origin
+isolated and `SharedArrayBuffer` is available. Do not deploy this profile to
+GitHub Pages without verifying those headers and browser isolation.
+
+Speaker-only backfill explicitly selects the standard sherpa-onnx CAM++
+embedding extractor (`embed_backend="host"`) using the unsplit model already
+listed in `MODEL_FILES`. It disables overlap/aizuchi segmentation for this
+path, so the pyannote segmentation model and optional punctuation weights are
+not required. The backfill keeps one native `OnlineSpeakerClusterer` alive
+for the whole transcript pass, receives only the PCM window for each existing
+utterance plus 120 ms context, and attaches speaker IDs to existing chunks
+without rerunning ASR or changing text/timestamps. The expected speaker count
+remains a clustering prior, not a hard cap.
+
+**Model limitation:** the repository currently ships only the unsplit CAM++
+ONNX file. The trunk/head model files referenced by the optimized profile are
+not yet part of `MODEL_FILES`, so trunk-share falls back to host until the
+matching split artifacts are added and validated.
 
 The AudioWorklet-to-Worker stream is credit-based: at most four PCM blocks are
 in flight and at most fifty are queued. Worker errors acknowledge their

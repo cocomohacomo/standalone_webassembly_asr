@@ -62,7 +62,7 @@ The app shell and compiled WASM runtime are precached by the Service Worker. On 
 
 The application and ASR engine have separate license scopes. The embedded
 `sherpa-embed-asr` engine is MIT-licensed at pinned revision
-`75c71c4ee70e05ec8e9b301fd9aaad1934322d23`. Its bundled sherpa-onnx and ONNX
+`82f6c2f75980610b9e415e1f8c4a0f1479c8749b`. Its bundled sherpa-onnx and ONNX
 Runtime dependencies retain their own Apache-2.0 / MIT terms and notices.
 The copied upstream notices and license texts are in [licenses/](licenses/).
 Model artifacts have separate terms documented in
