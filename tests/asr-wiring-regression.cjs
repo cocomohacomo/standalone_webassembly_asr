@@ -8,7 +8,9 @@ require("../web/audio/file-pipeline.js");
 const { PcmAckTransport, FileJob, MediaTimeline } = globalThis.VnnFilePipeline;
 const exportsCpp = fs.readFileSync("src/wasm_exports.cpp", "utf8");
 const serviceWorker = fs.readFileSync("sw.js", "utf8");
-const wasmBuild = fs.readFileSync("scripts/build-wasm.sh", "utf8");\nconst sherpaWasmBuild = fs.readFileSync("scripts/build-sherpa-onnx-wasm.sh", "utf8");\nconst wasmCmake = fs.readFileSync("wasm/CMakeLists.txt", "utf8");
+const wasmBuild = fs.readFileSync("scripts/build-wasm.sh", "utf8");
+const sherpaWasmBuild = fs.readFileSync("scripts/build-sherpa-onnx-wasm.sh", "utf8");
+const wasmCmake = fs.readFileSync("wasm/CMakeLists.txt", "utf8");
 
 // Speaker labels must update both rendered text offsets and the logical cursor.
 assert.match(app, /function applySpeakerLabelToTranscript\(data\)[\s\S]*?transcriptLogicalLength\s*\+=\s*delta/);
