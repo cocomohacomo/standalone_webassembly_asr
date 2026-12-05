@@ -421,6 +421,59 @@ async function verifyFilePreviewAndTranscription(page) {
   console.log("FILE_TRANSCRIPTION_E2E_SUCCESS");
 }
 
+async function verifyFileCancellationRollback(page) {
+  await page.locator("#audioFileInput").setInputFiles(wav);
+  await page.evaluate(() => {
+    textArea.value = "CANCEL_ROLLBACK_SENTINEL";
+    transcriptLogicalLength = textArea.value.length;
+    transcriptSegments = [{
+      t0: 1, t1: 2, start: 0, end: textArea.value.length,
+      labelStart: 0, labelEnd: 0, speaker: "", speakerName: ""
+    }];
+    flushTranscriptPersistence();
+    const prototype = Object.getPrototypeOf(OfflineAudioContext.prototype);
+    window.__cancelDecodePrototype = prototype;
+    window.__cancelDecodeOriginal = prototype.decodeAudioData;
+    window.__cancelDecodeStarted = false;
+    prototype.decodeAudioData = function (...args) {
+      if (this instanceof OfflineAudioContext) {
+        window.__cancelDecodeStarted = true;
+        return new Promise(() => {});
+      }
+      return window.__cancelDecodeOriginal.apply(this, args);
+    };
+  });
+  try {
+    await page.locator("#fileTranscribeBtn").click();
+    await page.waitForFunction(() => window.__cancelDecodeStarted === true, undefined, { timeout: 30000 });
+    await page.locator("#clearBtn").click();
+    await page.waitForFunction(() => !activeFileJob && !fileTranscriptionRunning, undefined, { timeout: 30000 });
+    const result = await page.evaluate(() => ({
+      text: textArea.value,
+      persistedText: localStorage.getItem("vnnTranscript"),
+      segmentCount: transcriptSegments.length,
+      persistedSegments: JSON.parse(localStorage.getItem("vnnTranscriptSegments") || "[]").length,
+      activeJob: !!activeFileJob,
+      running: fileTranscriptionRunning,
+      pendingAcks: offlinePcmTransport.pendingCount,
+      workerReady: asrReady,
+      buttonEnabled: !document.querySelector("#fileTranscribeBtn")?.disabled
+    }));
+    if (result.text || result.persistedText || result.segmentCount || result.persistedSegments ||
+        result.activeJob || result.running || result.pendingAcks !== 0 ||
+        !result.workerReady || !result.buttonEnabled) {
+      throw new Error("FILE_CANCEL_CLEAR_E2E: cancellation/clear did not settle cleanly " + JSON.stringify(result));
+    }
+    console.log("FILE_CANCEL_CLEAR_E2E_SUCCESS " + JSON.stringify(result));
+  } finally {
+    await page.evaluate(() => {
+      if (window.__cancelDecodePrototype && window.__cancelDecodeOriginal) {
+        window.__cancelDecodePrototype.decodeAudioData = window.__cancelDecodeOriginal;
+      }
+    });
+  }
+}
+
 async function verifySpeakerBackfillChronologicalOrder(page) {
   const result = await page.evaluate(() => {
     const saved = transcriptSegments;
@@ -1079,6 +1132,7 @@ async function startAndRecognize(page, label) {
     await verifySelectableSharing(page);
     await startAndRecognize(page, "ONLINE");
     await verifyFilePreviewAndTranscription(page);
+    await verifyFileCancellationRollback(page);
     await verifySpeakerLabelPreservesTimestamp(page);
     await verifySpeakerBackfillChronologicalOrder(page);
     await verifySpeakerCaptureOverflowFails(page);
