@@ -158,6 +158,10 @@ jobs:
           with wave.open(output_path, "rb") as output:
               print(f"Prepared repeatable E2E audio fixture: {output.getnframes() / output.getframerate():.1f}s")
           PY
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
           command -v ffmpeg
           video_fixture="$RUNNER_TEMP/pwa-video-e2e.webm"
           ffmpeg -hide_banner -loglevel error \
