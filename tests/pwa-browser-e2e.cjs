@@ -708,10 +708,21 @@ async function verifyVideoFileTranscription(page) {
   await page.locator("#audioFileInput").setInputFiles({
     name: "file-pipeline-e2e.webm", mimeType: fixture.mimeType, buffer
   });
-  await page.waitForFunction(() => {
-    const video = document.querySelector("#videoPreview");
-    return video && video.readyState >= 1 && Number.isFinite(video.duration) && video.duration > 0;
-  }, undefined, { timeout: 30000 });
+  try {
+    await page.waitForFunction(() => {
+      const video = document.querySelector("#videoPreview");
+      return video && video.readyState >= 1 && Number.isFinite(video.duration) && video.duration > 0;
+    }, undefined, { timeout: 30000 });
+  } catch (error) {
+    const mediaState = await page.evaluate(() => {
+      const video = document.querySelector("#videoPreview");
+      return { exists: !!video, readyState: video?.readyState, networkState: video?.networkState,
+        duration: video?.duration, errorCode: video?.error?.code, errorMessage: video?.error?.message,
+        source: video?.currentSrc, fileSelected: !!window.videoFile, fileName: window.videoFile?.name,
+        previewHidden: video?.hidden };
+    });
+    throw new Error("VIDEO_FILE_E2E: video metadata did not load: " + JSON.stringify(mediaState) + "; " + error.message);
+  }
   const prepared = await page.evaluate(async () => {
     const video = document.querySelector("#videoPreview");
     video.currentTime = Math.min(0.6, video.duration / 2);
