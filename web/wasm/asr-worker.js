@@ -158,7 +158,7 @@ self.onmessage = async ({ data }) => {
         }
         const dictionaryOptions = dictionaryEntries.length ? "dictionary=/data/terms.json;hotwords_score=1.5" : "";
         // The upstream Phase 24 path uses segment-level finalization for diarized ASR.
-        // Keep parallel_workers=1: this browser build intentionally has no pthreads.
+        // The C ABI selects parallel_workers=3 only in the opt-in pthread build; Pages stays at 1.
         const effectiveOptions = ["asr_unit=segment", "diarization_embed_backend=trunk", "diarization_trunk_model=/models/campplus_split/campplus_trunk.onnx", "diarization_head_model=/models/campplus_split/campplus_head.onnx", "diarization_embed_trunk_share=1", "diarization_asr_parallel=1", "turn_commit_interval_sec=0.5", data.options || "", dictionaryOptions, "embedding_model=/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx", "voiceprint_store=" + voiceprintPath].filter(Boolean).join(";");
         const args = [
           modelDir,
