@@ -312,6 +312,7 @@ self.onmessage = async ({ data }) => {
         if (!engineReady) throw new Error("ASR engine is not initialized");
         const rc = runtime._wasm_asr_flush();
         if (rc !== 0) throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
+        self.postMessage({ type: "engine-stats", stats: jsonFrom(runtime._wasm_asr_stats_json()) });
         self.postMessage({ type: "flushed" });
         break;
       }
