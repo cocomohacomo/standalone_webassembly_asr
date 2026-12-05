@@ -335,7 +335,7 @@ async function verifyFilePreviewAndTranscription(page) {
   if (!fileMetrics || fileMetrics.state !== "completed" ||
       !(fileMetrics.mediaDurationSeconds > 0) || !(fileMetrics.submittedPcm > 0) ||
       !(fileMetrics.decodeMs > 0) || !(fileMetrics.asrMs > 0) ||
-      !Number.isFinite(fileMetrics.rtf)) {
+      !(fileMetrics.maxQueue >= 1) || !Number.isFinite(fileMetrics.rtf)) {
     throw new Error("AUDIO_FILE_METRICS_E2E: incomplete file pipeline metrics " + JSON.stringify(fileMetrics));
   }
   console.log("AUDIO_FILE_METRICS_E2E_SUCCESS " + JSON.stringify(fileMetrics));
