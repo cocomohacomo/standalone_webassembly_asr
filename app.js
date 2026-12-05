@@ -462,7 +462,7 @@ async function sendOfflinePcm(samples){
   const block=samples.slice(offset,Math.min(samples.length,offset+chunkSize));
   if(enrollmentSamples<ENROLLMENT_MAX_SAMPLES){const keep=Math.min(block.length,ENROLLMENT_MAX_SAMPLES-enrollmentSamples);if(keep>0){enrollmentChunks.push(block.subarray(0,keep).slice());enrollmentSamples+=keep}}
   activeFileJob?.markPcmSubmitted();
-  const ackStartedAt=performance.now();try{await offlinePcmTransport.send(worker,block,{signal:activeFileJob?.signal})}finally{activeFileJob?.recordPcmAckWait(performance.now()-ackStartedAt)}
+  const ackStartedAt=performance.now();try{const pendingAck=offlinePcmTransport.send(worker,block,{signal:activeFileJob?.signal});activeFileJob?.observeQueue(offlinePcmTransport.pendingCount);await pendingAck}finally{activeFileJob?.recordPcmAckWait(performance.now()-ackStartedAt)}
  }
 }
 function awaitWithAbort(value,signal){
