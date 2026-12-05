@@ -878,9 +878,9 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
   if(asrOperationError)throw asrOperationError;
   flushTranscriptPersistence();status("動画の文字起こしが完了しました");job.complete();jobCompleted=true;
  }catch(error){
-  console.error("File transcription failed",error);
-  if(job?.cancelled||error?.name==="AbortError"){job?.cancel();status("ファイルの文字起こしをキャンセルしました");}
-  else{job?.fail(error);status("ファイルの文字起こしに失敗しました: "+(error.message||"処理エラー"));}
+  const wasCancelled=!!job?.cancelled||error?.name==="AbortError";
+  if(wasCancelled){job?.cancel();status("ファイルの文字起こしをキャンセルしました");}
+  else{console.error("File transcription failed",error);job?.fail(error);status("ファイルの文字起こしに失敗しました: "+(error.message||"処理エラー"));}
  }finally{
   if(job?.submittedPcm>0&&!jobCompleted){
    offlinePcmTransport.failAll(new Error("File job ended before PCM stream completed"));
@@ -939,7 +939,7 @@ $("#downloadAudioBtn").addEventListener("click",()=>{if(!audioBlob)return;const 
 $("#exportBtn").addEventListener("click",()=>{const blob=new Blob([textArea.value],{type:"text/plain;charset=utf-8"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="transcription.txt";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)});
 function loadHistory(){let list=[];try{list=JSON.parse(localStorage.getItem("voiceMemoHistory")||"[]")}catch{};historyEl.innerHTML="";if(!list.length){historyEl.innerHTML='<p class="hint">保存した履歴はここに表示されます。</p>';return}list.slice(0,30).forEach(item=>{const row=document.createElement("div");row.className="history-item";const label=document.createElement("span");label.textContent=item.date;const open=document.createElement("button");open.textContent="開く";open.onclick=()=>{const value=normalizeTranscriptText(item.text);if(transcriptTypingTimer)clearTimeout(transcriptTypingTimer);transcriptTypingTimer=0;transcriptQueue.length=0;resetTranscriptPlaybackSegments();transcriptLogicalLength=value.length;textArea.value=value;fitTranscriptArea();persistTranscript()};row.append(label,open);historyEl.append(row)})}
 $("#saveBtn").addEventListener("click",()=>{const value=textArea.value.trim();if(!value){status("保存するテキストがありません");return}let list=[];try{list=JSON.parse(localStorage.getItem("voiceMemoHistory")||"[]")}catch{};list.unshift({date:new Date().toLocaleString("ja-JP"),text:value});localStorage.setItem("voiceMemoHistory",JSON.stringify(list.slice(0,30)));loadHistory();status("履歴に保存しました")});
-$("#clearBtn").addEventListener("click",async()=>{if(!confirm("文字起こしテキストと録音データをクリアしますか？"))return;if(activeFileJob)await activeFileJob.cancelAndWait();if(transcriptTypingTimer)clearTimeout(transcriptTypingTimer);transcriptTypingTimer=0;transcriptQueue.length=0;transcriptLogicalLength=0;textArea.value="";fitTranscriptArea();persistTranscript();resetTranscriptPlaybackSegments();discardPlaybackAudio();clearAudioLocally();timerEl.textContent="00:00";status("待機中")});
+$("#clearBtn").addEventListener("click",async()=>{if(!confirm("文字起こしテキストと録音データをクリアしますか？"))return;if(activeFileJob)await activeFileJob.cancelAndWait();if(transcriptPersistTimer){clearTimeout(transcriptPersistTimer);transcriptPersistTimer=0}if(transcriptTypingTimer){clearTimeout(transcriptTypingTimer);transcriptTypingTimer=0}transcriptQueue.length=0;transcriptLogicalLength=0;textArea.value="";fitTranscriptArea();resetTranscriptPlaybackSegments();flushTranscriptPersistence();discardPlaybackAudio();await clearAudioLocally();timerEl.textContent="00:00";status("待機中")});
 loadHistory();
 restoreSavedAudio();
 $("#connection").textContent=navigator.onLine?"オンライン":"オフライン";
