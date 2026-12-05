@@ -10,6 +10,7 @@ on:
       - "wasm/**"
       - "src/wasm_exports.cpp"
       - "web/wasm/**"
+      - "web/audio/file-pipeline.js"
       - "app.js"
       - "index.html"
       - "sw.js"
@@ -41,6 +42,7 @@ jobs:
           node --check sw.js
           node --check web/wasm/asr-worker.js
           node --check web/audio/audio-source.js
+          node --check web/audio/file-pipeline.js
           node --check web/wasm/pcm-worklet.js
 
   checkout-engine:
