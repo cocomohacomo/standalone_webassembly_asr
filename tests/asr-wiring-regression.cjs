@@ -33,7 +33,7 @@ assert.match(worker, /parallel_workers=1/); // pthreads are deliberately unavail
 // SIMD128 must be enabled consistently for sherpa-onnx, the engine core and final module.
 assert.match(wasmBuild, /CMAKE_CXX_FLAGS_RELEASE=.*-msimd128/);
 assert.match(sherpaWasmBuild, /CMAKE_CXX_FLAGS_RELEASE=.*-msimd128/);
-assert.match(wasmCmake, /target_compile_options\\(sherpa_embed_asr_wasm PRIVATE -O3 -msimd128/);
+assert.match(wasmCmake, /target_compile_options\(sherpa_embed_asr_wasm PRIVATE -O3 -msimd128/);
 assert.match(wasmCmake, /"-msimd128"/);
 
 // WASM wrappers normalize error state rather than exposing stale/empty errors.
