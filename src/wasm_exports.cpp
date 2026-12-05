@@ -110,6 +110,7 @@ EMSCRIPTEN_KEEPALIVE const char* wasm_asr_speaker_batch_add(const float* samples
 EMSCRIPTEN_KEEPALIVE void wasm_asr_speaker_batch_destroy(void){g_speaker_batch.reset();g_last_error.clear();}
 EMSCRIPTEN_KEEPALIVE int wasm_asr_diarization_available(void){return asr_diarization_available();}
 EMSCRIPTEN_KEEPALIVE int wasm_asr_voiceprint_available(void){return g_engine?asr_engine_voiceprint_available(g_engine):0;}
+EMSCRIPTEN_KEEPALIVE const char* wasm_asr_stats_json(void){return g_engine?ReadJson(asr_engine_stats_json):"{}";}
 EMSCRIPTEN_KEEPALIVE const char* wasm_asr_speakers_json(void){return g_engine?ReadJson(asr_engine_speakers_json):"[]";}
 EMSCRIPTEN_KEEPALIVE const char* wasm_asr_voiceprint_profiles(void){return g_engine?ReadJson(asr_engine_voiceprint_profiles):"[]";}
 EMSCRIPTEN_KEEPALIVE const char* wasm_asr_voiceprint_suggest(int32_t k){
