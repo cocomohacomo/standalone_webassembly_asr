@@ -1140,6 +1140,9 @@ async function startAndRecognize(page, label) {
     await verifySelectableSharing(page);
     await startAndRecognize(page, "ONLINE");
     await verifyFilePreviewAndTranscription(page);
+    // The playback test needs the recording and transcript produced above.
+    // Cancellation/Clear deliberately removes both, so exercise chunk playback first.
+    await verifyTappedChunkPlayback(page);
     await verifyFileCancellationRollback(page);
     await verifySpeakerLabelPreservesTimestamp(page);
     await verifySpeakerBackfillChronologicalOrder(page);
@@ -1149,7 +1152,6 @@ async function startAndRecognize(page, label) {
     await verifyVideoPlaybackAudioRoute(page);
     await verifyVideoFileTranscription(page);
     await verifyVideoChunkPlayback(page);
-    await verifyTappedChunkPlayback(page);
     await startAndRecognize(page, "ONLINE_SECOND_SESSION");
 
     // Isolate the offline run from the online transcript. The application persists
