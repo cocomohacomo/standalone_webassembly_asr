@@ -834,7 +834,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
    status("音声ファイルをデコードしています…",true);
    resetTranscriptPlaybackSegments();enrollmentChunks=[];enrollmentSamples=0;
    let decodedAudio=null;
-   const preview=$("#fileAudioPreview"),previewDuration=await getMediaDuration(preview);
+   const preview=$("#fileAudioPreview"),previewDuration=await getMediaDuration(preview);if(previewDuration!==null)job.setMediaDuration(previewDuration);
    job.assertActive();
    // Unknown duration is not safe to decode wholesale on a constrained phone.
    const estimatedDecodedBytes=previewDuration===null?Infinity:previewDuration*16000*4*8;
