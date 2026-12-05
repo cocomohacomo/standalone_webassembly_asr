@@ -844,6 +844,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
    }else{
     try{const decodeStartedAt=performance.now();decodedAudio=await decodeAudioBlobAt16k(audioBlob,{signal:job.signal});job.recordStage("decodeMs",performance.now()-decodeStartedAt);job.setMediaDuration(decodedAudio.duration);job.setMemoryEstimate(decodedAudio.length*decodedAudio.numberOfChannels*Float32Array.BYTES_PER_ELEMENT);job.sampleMemory()}
     catch(decodeError){
+     if(job.signal.aborted||decodeError?.name==="AbortError")throw decodeError;
      console.warn("Offline audio decode unavailable; falling back to accelerated media decoding",decodeError);
      status("直接デコードできない形式のため高速再生モードに切り替えます…",true);
      await transcribeAudioByFastPlayback();job.assertActive();
