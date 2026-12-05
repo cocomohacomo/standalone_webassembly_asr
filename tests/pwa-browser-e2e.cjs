@@ -655,6 +655,138 @@ async function verifyVideoPlaybackAudioRoute(page) {
   console.log("VIDEO_PLAYBACK_AUDIO_ROUTE_E2E_SUCCESS " + JSON.stringify(result));
 }
 
+async function verifyVideoFileTranscription(page) {
+  const fixture = await page.evaluate(async () => {
+    if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream ||
+        !MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus")) {
+      throw new Error("VIDEO_FILE_E2E: browser cannot create a playable WebM fixture");
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = 320; canvas.height = 180;
+    const context2d = canvas.getContext("2d");
+    const stream = canvas.captureStream(24);
+    const audioContext = new AudioContext();
+    await audioContext.resume();
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    const destination = audioContext.createMediaStreamDestination();
+    oscillator.frequency.value = 440;
+    gain.gain.value = 0.025;
+    oscillator.connect(gain).connect(destination);
+    for (const track of destination.stream.getAudioTracks()) stream.addTrack(track);
+    const recorder = new MediaRecorder(stream, { mimeType: "video/webm;codecs=vp8,opus" });
+    const chunks = [];
+    recorder.addEventListener("dataavailable", event => { if (event.data.size) chunks.push(event.data); });
+    const stopped = new Promise(resolve => recorder.addEventListener("stop", resolve, { once: true }));
+    recorder.start(100);
+    oscillator.start();
+    const start = performance.now();
+    while (performance.now() - start < 2800) {
+      const elapsed = (performance.now() - start) / 1000;
+      context2d.fillStyle = "#102030";
+      context2d.fillRect(0, 0, canvas.width, canvas.height);
+      context2d.fillStyle = "#ffffff";
+      context2d.font = "24px sans-serif";
+      context2d.fillText("Video pipeline " + elapsed.toFixed(1), 20, 90);
+      await new Promise(requestAnimationFrame);
+    }
+    oscillator.stop();
+    recorder.stop();
+    await stopped;
+    stream.getTracks().forEach(track => track.stop());
+    await audioContext.close();
+    const blob = new Blob(chunks, { type: recorder.mimeType });
+    if (!blob.size) throw new Error("VIDEO_FILE_E2E: generated WebM fixture is empty");
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = "";
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    }
+    return { base64: btoa(binary), size: blob.size, mimeType: recorder.mimeType };
+  });
+  const buffer = Buffer.from(fixture.base64, "base64");
+  await page.locator("#audioFileInput").setInputFiles({
+    name: "file-pipeline-e2e.webm", mimeType: fixture.mimeType, buffer
+  });
+  await page.waitForFunction(() => {
+    const video = document.querySelector("#videoPreview");
+    return video && video.readyState >= 1 && Number.isFinite(video.duration) && video.duration > 0;
+  }, undefined, { timeout: 30000 });
+  const prepared = await page.evaluate(async () => {
+    const video = document.querySelector("#videoPreview");
+    video.currentTime = Math.min(0.6, video.duration / 2);
+    if (video.seeking) await new Promise(resolve => video.addEventListener("seeked", resolve, { once: true }));
+    window.__videoPcmBlocks = 0;
+    window.__videoTimelineSegments = [];
+    window.__videoPlayStartTime = null;
+    window.__videoOriginalPostMessage = asrWorker.postMessage;
+    asrWorker.postMessage = function (message, transfer) {
+      if (message?.type === "audio") window.__videoPcmBlocks++;
+      return window.__videoOriginalPostMessage.call(this, message, transfer);
+    };
+    window.__videoOriginalPlay = video.play;
+    video.play = function (...args) {
+      window.__videoPlayStartTime = this.currentTime;
+      return window.__videoOriginalPlay.apply(this, args);
+    };
+    window.__videoOriginalTimelineAppend = filePcmTimeline.append;
+    filePcmTimeline.append = function (segment) {
+      window.__videoTimelineSegments.push({ ...segment });
+      return window.__videoOriginalTimelineAppend.call(this, segment);
+    };
+    return { duration: video.duration, beforeStart: video.currentTime };
+  });
+  if (prepared.beforeStart < 0.1) throw new Error("VIDEO_FILE_E2E: fixture did not enter a non-zero seek position");
+  await page.locator("#fileTranscribeBtn").click();
+  await page.waitForFunction(() =>
+    (document.querySelector("#statusText")?.textContent || "").includes("動画の文字起こしが完了しました"),
+    undefined, { timeout: 120000 }
+  );
+  await page.waitForFunction(() => !document.querySelector("#fileTranscribeBtn")?.disabled, undefined, { timeout: 30000 });
+  const result = await page.evaluate(() => {
+    const video = document.querySelector("#videoPreview");
+    const actual = {
+      pcmBlocks: window.__videoPcmBlocks,
+      playStartTime: window.__videoPlayStartTime,
+      duration: video.duration,
+      currentTime: video.currentTime,
+      playbackRate: video.playbackRate,
+      timeline: window.__videoTimelineSegments,
+      workerReady: !!asrWorker && asrReady,
+      pendingAcks: offlinePcmTransport.pendingCount,
+      workletReleased: workletNode === null && sourceNode === null
+    };
+    if (asrWorker && window.__videoOriginalPostMessage) asrWorker.postMessage = window.__videoOriginalPostMessage;
+    if (window.__videoOriginalPlay) video.play = window.__videoOriginalPlay;
+    if (window.__videoOriginalTimelineAppend) filePcmTimeline.append = window.__videoOriginalTimelineAppend;
+    return actual;
+  });
+  if (result.pcmBlocks < 1 || result.playStartTime > 0.05 ||
+      result.currentTime < result.duration - 0.12 || result.playbackRate !== 1 ||
+      !result.timeline.length || !result.workerReady || result.pendingAcks !== 0 ||
+      !result.workletReleased) {
+    throw new Error("VIDEO_FILE_E2E: playback capture, source-start seek, timeline, or cleanup failed " + JSON.stringify(result));
+  }
+  const timelineCheck = await page.evaluate(segments => {
+    const timeline = new VnnFilePipeline.MediaTimeline();
+    segments.forEach(segment => timeline.append(segment));
+    return {
+      first: timeline.map(segments[0].pcmStart),
+      last: timeline.map(segments[segments.length - 1].pcmEnd),
+      monotonic: segments.every((segment, index) => index === 0 ||
+        segment.pcmStart >= segments[index - 1].pcmEnd - 0.001)
+    };
+  }, result.timeline);
+  if (timelineCheck.first > 0.1 || timelineCheck.last < result.duration - 0.25 || !timelineCheck.monotonic) {
+    throw new Error("VIDEO_FILE_E2E: PCM-to-media timeline mapping failed " + JSON.stringify({ result, timelineCheck }));
+  }
+  console.log("VIDEO_FILE_TRANSCRIPTION_E2E_SUCCESS " + JSON.stringify({
+    fixtureBytes: fixture.size, pcmBlocks: result.pcmBlocks,
+    sourceStartedAt: result.playStartTime, duration: result.duration,
+    timelineSegments: result.timeline.length, cleanup: result.workletReleased
+  }));
+}
+
 async function verifyVideoChunkPlayback(page) {
   const result = await page.evaluate(async () => {
     const video = document.querySelector("#videoPreview");
@@ -986,6 +1118,7 @@ async function startAndRecognize(page, label) {
     await verifySpeakerBackfillLocksTranscriptEditing(page);
     await verifySpeakerBackfillMultiChunkOffsets(page);
     await verifyVideoPlaybackAudioRoute(page);
+    await verifyVideoFileTranscription(page);
     await verifyVideoChunkPlayback(page);
     await verifyTappedChunkPlayback(page);
     await startAndRecognize(page, "ONLINE_SECOND_SESSION");
