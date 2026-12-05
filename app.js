@@ -668,6 +668,7 @@ async function connectLivePcmSource(node,onPcm=null,mediaElement=null,onPcmError
 }
 async function startLivePcm(stream){if(!audioContext)audioContext=new AudioContext({latencyHint:"interactive"});await connectLivePcmSource(audioContext.createMediaStreamSource(stream));}
 function waitForAsrFlush({signal}={}){
+ if(activeFileJob&&(activeFileJob.state==="preparing"||activeFileJob.state==="streaming"))activeFileJob.beginFlush();
  if(signal?.aborted){const error=new Error("File transcription was cancelled");error.name="AbortError";return Promise.reject(error)}
  if(!asrReady||!asrWorker)return Promise.resolve();
  const worker=asrWorker;
@@ -874,8 +875,8 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
   status("動画の文字起こしが完了しました");job.complete();jobCompleted=true;
  }catch(error){
   console.error("File transcription failed",error);
-  if(job?.cancelled||error?.name==="AbortError")status("ファイルの文字起こしをキャンセルしました");
-  else status("ファイルの文字起こしに失敗しました: "+(error.message||"処理エラー"));
+  if(job?.cancelled||error?.name==="AbortError"){job?.cancel();status("ファイルの文字起こしをキャンセルしました");}
+  else{job?.fail(error);status("ファイルの文字起こしに失敗しました: "+(error.message||"処理エラー"));}
  }finally{
   if(job?.submittedPcm>0&&!jobCompleted){
    offlinePcmTransport.failAll(new Error("File job ended before PCM stream completed"));
