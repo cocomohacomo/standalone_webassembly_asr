@@ -44,7 +44,8 @@
     complete(){if(this.state!=="completed")this.setState("completed");}
     get terminal(){return ["completed","failed","cancelled"].includes(this.state);}
     async cancelAndWait(){this.cancel();if(!this.finished)await this.done;}
-    async finish(){if(this.finished)return;await this.dispose();if(!["completed","failed","cancelled"].includes(this.state))this.fail(new Error("File job finished without a terminal result"));const endedAt=performance.now();this.metrics.totalElapsedMs=Math.max(0,endedAt-this.startedAt);this.metrics.processingMs=this.processingStartedAt?Math.max(0,endedAt-this.processingStartedAt):0;this.metrics.rtf=this.metrics.mediaDurationSeconds?this.metrics.processingMs/(this.metrics.mediaDurationSeconds*1000):null;this.metrics.submittedPcm=this.submittedPcm;this.sampleMemory();const result={jobId:this.id,state:this.state,...this.metrics};globalThis.__lastFileMetrics=result;console.info("FILE_TRANSCRIPTION_METRICS",result);this.finished=true;this.resolveDone();}
+    async finish({deferDone=false}={}){if(this.finished)return;await this.dispose();if(!["completed","failed","cancelled"].includes(this.state))this.fail(new Error("File job finished without a terminal result"));const endedAt=performance.now();this.metrics.totalElapsedMs=Math.max(0,endedAt-this.startedAt);this.metrics.processingMs=this.processingStartedAt?Math.max(0,endedAt-this.processingStartedAt):0;this.metrics.rtf=this.metrics.mediaDurationSeconds?this.metrics.processingMs/(this.metrics.mediaDurationSeconds*1000):null;this.metrics.submittedPcm=this.submittedPcm;this.sampleMemory();const result={jobId:this.id,state:this.state,...this.metrics};globalThis.__lastFileMetrics=result;console.info("FILE_TRANSCRIPTION_METRICS",result);this.finished=true;if(!deferDone)this.finalize();}
+    finalize(){if(this.finished)this.resolveDone();}
   }
   class MediaTimeline {
     constructor(){this.segments=[];}
