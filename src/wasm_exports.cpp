@@ -51,7 +51,11 @@ const char* ReadJson(int (*fn)(const AsrEngine*, char*, int32_t)) {
 extern "C" {
 EMSCRIPTEN_KEEPALIVE const char* wasm_asr_options_dump(const char* options) {
   AsrConfig c; asr_config_init_defaults(&c);
+  #if defined(WASM_ASR_ENABLE_PTHREADS)
+  std::string o="parallel_workers=3;correction_suggest=0;seibunka=0;continuous_time=0";
+#else
   std::string o="parallel_workers=1;correction_suggest=0;seibunka=0;continuous_time=0";
+#endif
   if(options&&*options){o+=";";o+=options;}
   std::vector<char>b(65536,'\0');
   int rc=asr_options_dump(&c,o.c_str(),b.data(),static_cast<int32_t>(b.size()));
@@ -64,7 +68,11 @@ EMSCRIPTEN_KEEPALIVE int wasm_asr_create(const char* model_dir,const char* vad,
  AsrConfig c;asr_config_init_defaults(&c);c.model_dir=model_dir;c.vad_model_path=vad;
  c.tokens_path=tokens;c.encoder_path=encoder;c.decoder_path=decoder;c.joiner_path=joiner;
  c.sample_rate=16000;c.num_threads_asr=1;c.enable_diarization=1;c.polish_level=ASR_POLISH_OFF;
- std::string o="parallel_workers=1;correction_suggest=0;seibunka=0;continuous_time=0;diarization_backend=native;voiceprint_policy=strict;voiceprint_pin_identified=1;voiceprint_link_unverified=1;voiceprint_create_store=1";
+ #if defined(WASM_ASR_ENABLE_PTHREADS)
+ std::string o="parallel_workers=3;correction_suggest=0;seibunka=0;continuous_time=0;diarization_backend=native;diarization_asr_parallel=1;turn_commit_interval_sec=0.5;voiceprint_policy=strict;voiceprint_pin_identified=1;voiceprint_link_unverified=1;voiceprint_create_store=1";
+#else
+ std::string o="parallel_workers=1;correction_suggest=0;seibunka=0;continuous_time=0;diarization_backend=native;diarization_asr_parallel=1;turn_commit_interval_sec=0.5;voiceprint_policy=strict;voiceprint_pin_identified=1;voiceprint_link_unverified=1;voiceprint_create_store=1";
+#endif
  if(options&&*options){o+=";";o+=options;}
  g_engine=asr_engine_create_ex(&c,o.c_str());
  if(!g_engine||!asr_engine_is_ready(g_engine)){const char*e=EngineError();g_last_error=e?e:"ASR engine initialization failed";if(g_engine){asr_engine_destroy(g_engine);g_engine=nullptr;}return -1;}
