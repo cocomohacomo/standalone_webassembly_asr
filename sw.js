@@ -1,9 +1,10 @@
-const CACHE_NAME = "voice-memo-shell-v40";
+const CACHE_NAME = "voice-memo-shell-v42";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./app.js",
   "./web/audio/audio-source.js",
+  "./web/audio/file-pipeline.js",
   "./web/wasm/asr-worker.js",
   "./web/wasm/pcm-worklet.js",
   "./web/wasm/dist/sherpa_embed_asr_wasm.js",

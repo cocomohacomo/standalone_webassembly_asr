@@ -8,6 +8,7 @@ on:
       - "web/wasm/asr-worker.js"
       - "web/wasm/pcm-worklet.js"
       - "web/audio/audio-source.js"
+      - "web/audio/file-pipeline.js"
       - "tests/*.cjs"
       - ".github/workflows/asr-pipeline-tests.yml"
   push:
@@ -19,6 +20,7 @@ on:
       - "web/wasm/asr-worker.js"
       - "web/wasm/pcm-worklet.js"
       - "web/audio/audio-source.js"
+      - "web/audio/file-pipeline.js"
       - "tests/*.cjs"
       - ".github/workflows/asr-pipeline-tests.yml"
 
@@ -40,6 +42,7 @@ jobs:
           node --check web/wasm/asr-worker.js
           node --check web/wasm/pcm-worklet.js
           node --check web/audio/audio-source.js
+          node --check web/audio/file-pipeline.js
           node --check tests/pcm-resampler.cjs
           node --check tests/asr-wiring-regression.cjs
       - name: Test resampling sample rate and anti-aliasing

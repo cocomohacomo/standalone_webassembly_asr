@@ -2,8 +2,9 @@
 // Downsampling uses a causal windowed-sinc FIR to suppress frequencies that would
 // alias above the 8 kHz Nyquist limit of the ASR input.
 class Pcm16kProcessor extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options) {
     super();
+    const processorOptions = options?.processorOptions || {};
     this.ratio = sampleRate / 16000;
     this.phase = 0;
     this.previous = 0;
@@ -11,26 +12,37 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
     this.filter = this.createLowPass(this.ratio);
     this.history = new Float32Array(this.filter.length);
     this.historyWrite = 0;
-    this.block = new Float32Array(1600);
+    this.blockSamples = Math.max(1600, Math.min(16000, Math.floor(Number(processorOptions.blockSamples) || 1600)));
+    this.block = new Float32Array(this.blockSamples);
     this.used = 0;
     this.sequence = 0;
     this.inFlight = new Set();
     this.pending = [];
     this.maxInFlight = 4;
-    this.maxPending = 50;
+    this.maxPending = Math.max(4, Math.min(100, Math.floor(Number(processorOptions.maxPending) || 50)));
     this.flushRequested = false;
     this.failed = false;
+    this.mediaClock = null;
+    this.blockMediaStart = null;
+    this.blockMediaEnd = null;
     this.port.onmessage = ({ data }) => {
+      if (data?.type === "media-clock") {
+        if (Number.isFinite(data.audioTime) && Number.isFinite(data.mediaTime) && Number.isFinite(data.playbackRate)) this.mediaClock = data;
+        return;
+      }
       if (data?.type === "ack") {
         this.inFlight.delete(data.sequence);
         this.drain();
+        this.reportBacklog();
         return;
       }
       if (data?.type !== "flush") return;
       this.flushRequested = true;
       if (this.used > 0) {
-        this.enqueue(this.block.slice(0, this.used));
+        this.enqueue(this.block.slice(0, this.used), this.blockMediaStart, this.blockMediaEnd);
         this.used = 0;
+        this.blockMediaStart = null;
+        this.blockMediaEnd = null;
       }
       this.drain();
     };
@@ -62,16 +74,22 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
     }
     return Math.max(-1, Math.min(1, value));
   }
-  emit(sample) {
+  emit(sample, mediaTime = null) {
+    if (this.used === 0) this.blockMediaStart = mediaTime;
+    this.blockMediaEnd = mediaTime;
     this.block[this.used++] = sample;
-    if (this.used === this.block.length) {
+    if (this.used === this.blockSamples) {
       const chunk = this.block;
-      this.block = new Float32Array(1600);
+      const mediaStart = this.blockMediaStart;
+      const mediaEnd = this.blockMediaEnd;
+      this.block = new Float32Array(this.blockSamples);
       this.used = 0;
-      this.enqueue(chunk);
+      this.blockMediaStart = null;
+      this.blockMediaEnd = null;
+      this.enqueue(chunk, mediaStart, mediaEnd);
     }
   }
-  enqueue(samples) {
+  enqueue(samples, mediaStart = null, mediaEnd = null) {
     if (this.failed) return;
     if (this.pending.length >= this.maxPending) {
       this.failed = true;
@@ -81,15 +99,20 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
       this.drain();
       return;
     }
-    this.pending.push(samples);
+    this.pending.push({ samples, mediaStart, mediaEnd });
     this.drain();
+    this.reportBacklog();
+  }
+  reportBacklog() {
+    this.port.postMessage({ type: "backlog", queued: this.pending.length + this.inFlight.size });
   }
   drain() {
     while (this.pending.length && this.inFlight.size < this.maxInFlight) {
-      const samples = this.pending.shift();
+      const item = this.pending.shift();
+      const samples = item.samples;
       const sequence = this.sequence++;
       this.inFlight.add(sequence);
-      this.port.postMessage({ type: "pcm", samples, sequence }, [samples.buffer]);
+      this.port.postMessage({ type: "pcm", samples, sequence, mediaStart: item.mediaStart, mediaEnd: item.mediaEnd }, [samples.buffer]);
     }
     if (this.flushRequested && !this.pending.length && !this.inFlight.size) {
       this.flushRequested = false;
@@ -101,7 +124,11 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
     const channels = inputs[0];
     if (!channels || !channels.length || !channels[0].length) return true;
     const length = channels[0].length;
+    const frameBase = typeof currentFrame === "number" ? currentFrame : 0;
     for (let i = 0; i < length; i++) {
+      const mediaTime = this.mediaClock
+        ? this.mediaClock.mediaTime + (((frameBase + i) / sampleRate) - this.mediaClock.audioTime) * this.mediaClock.playbackRate
+        : null;
       let mono = 0;
       for (let c = 0; c < channels.length; c++) mono += channels[c][i] || 0;
       mono /= channels.length;
@@ -110,7 +137,7 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
         this.historyWrite = (this.historyWrite + 1) % this.history.length;
         this.phase += 1;
         while (this.phase >= this.ratio) {
-          this.emit(this.filteredSample());
+          this.emit(this.filteredSample(), mediaTime);
           this.phase -= this.ratio;
         }
       } else {
@@ -121,7 +148,7 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
         }
         while (this.phase < 1) {
           const sample = this.previous + (mono - this.previous) * this.phase;
-          this.emit(Math.max(-1, Math.min(1, sample)));
+          this.emit(Math.max(-1, Math.min(1, sample)), mediaTime);
           this.phase += this.ratio;
         }
         this.phase -= 1;

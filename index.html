@@ -409,6 +409,7 @@ button:disabled{opacity:.4}
  <audio id="fileAudioPreview" controls preload="metadata" hidden></audio>
  <video id="videoPreview" playsinline controls preload="metadata" hidden></video>
  <button id="fileTranscribeBtn" type="button" class="file-select-btn" disabled>このファイルを文字起こし</button>
+ <button id="cancelFileTranscribeBtn" type="button" class="file-select-btn" hidden disabled>文字起こしをキャンセル</button>
 </section>
 <div class="status"><span class="dot" id="recordDot"></span></div><div class="timer" id="timer">00:00</div>
 <div class="controls"><button class="btn" id="stopBtn" disabled>停止</button></div>
@@ -494,4 +495,4 @@ button:disabled{opacity:.4}
   <div class="share-actions"><button id="shareCancel" type="button">キャンセル</button><button id="shareConfirm" type="button">共有する</button></div>
  </div>
 </div>
-<script src="./web/audio/audio-source.js"></script><script src="./app.js"></script></body></html>
+<script src="./web/audio/audio-source.js"></script><script src="./web/audio/file-pipeline.js"></script><script src="./app.js"></script></body></html>

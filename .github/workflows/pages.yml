@@ -45,17 +45,19 @@ jobs:
           test -s licenses/punct_ja_cv.NOTICE.txt
           test -s web/wasm/asr-worker.js
           grep -q 'vnn-asr-model-cache' web/wasm/asr-worker.js
-          grep -q 'voice-memo-shell-v40' sw.js
+          grep -q 'voice-memo-shell-v42' sw.js
           grep -q 'NETWORK_FIRST_DESTINATIONS' sw.js
           grep -q 'model-cache-hit' web/wasm/asr-worker.js
           grep -q 'model-cached' web/wasm/asr-worker.js
           grep -q 'sherpa_embed_asr_wasm.wasm' sw.js
           test -s web/audio/audio-source.js
+          test -s web/audio/file-pipeline.js
           test -s web/wasm/pcm-worklet.js
           node --check app.js
           node --check sw.js
           node --check web/wasm/asr-worker.js
           node --check web/audio/audio-source.js
+          node --check web/audio/file-pipeline.js
           node --check web/wasm/pcm-worklet.js
           node tests/pcm-resampler.cjs
           node tests/asr-wiring-regression.cjs
@@ -120,7 +122,7 @@ jobs:
           mkdir -p _site/licenses
           cp -a licenses/. _site/licenses/
           install -d _site/web/audio
-          install -m 0644 web/audio/audio-source.js _site/web/audio/
+          install -m 0644 web/audio/audio-source.js web/audio/file-pipeline.js _site/web/audio/
           install -m 0644 web/wasm/asr-worker.js web/wasm/pcm-worklet.js _site/web/wasm/
           install -m 0644 web/wasm/dist/sherpa_embed_asr_wasm.js web/wasm/dist/sherpa_embed_asr_wasm.wasm _site/web/wasm/dist/
           if [[ -f models/SHA256SUMS ]]; then install -d _site/models; cp -a models/. _site/models/; fi
@@ -151,6 +153,7 @@ jobs:
               "licenses/punct_ja_cv.NOTICE.txt",
               "web/wasm/asr-worker.js",
               "web/audio/audio-source.js",
+              "web/audio/file-pipeline.js",
               "web/wasm/pcm-worklet.js",
               "web/wasm/dist/sherpa_embed_asr_wasm.js",
               "web/wasm/dist/sherpa_embed_asr_wasm.wasm",
@@ -173,6 +176,7 @@ jobs:
           shell = (root / "sw.js").read_text(encoding="utf-8")
           assert '"./web/wasm/asr-worker.js"' in shell
           assert '"./web/audio/audio-source.js"' in shell
+          assert '"./web/audio/file-pipeline.js"' in shell
           assert '"./web/wasm/pcm-worklet.js"' in shell
           assert '"./web/wasm/dist/sherpa_embed_asr_wasm.js"' in shell
           assert '"./web/wasm/dist/sherpa_embed_asr_wasm.wasm"' in shell
@@ -188,6 +192,7 @@ jobs:
 
           node --check _site/app.js
           node --check _site/sw.js
+          node --check _site/web/audio/file-pipeline.js
           node --check _site/web/wasm/asr-worker.js
           node --check _site/web/wasm/pcm-worklet.js
           node --check _site/web/wasm/dist/sherpa_embed_asr_wasm.js
