@@ -463,10 +463,25 @@ async function sendOfflinePcm(samples){
   await offlinePcmTransport.send(worker,block,{signal:activeFileJob?.signal});
  }
 }
-async function decodeAudioBlobAt16k(blob){
+function awaitWithAbort(value,signal){
+ const promise=Promise.resolve(value);
+ if(!signal)return promise;
+ const abortError=()=>signal.reason instanceof Error?signal.reason:Object.assign(new Error("File transcription was cancelled"),{name:"AbortError"});
+ if(signal.aborted)return Promise.reject(abortError());
+ return new Promise((resolve,reject)=>{
+  let settled=false;
+  const finish=(error,result)=>{if(settled)return;settled=true;signal.removeEventListener("abort",onAbort);error?reject(error):resolve(result)};
+  const onAbort=()=>finish(abortError());
+  signal.addEventListener("abort",onAbort,{once:true});
+  promise.then(result=>finish(null,result),finish);
+  if(signal.aborted)onAbort();
+ });
+}
+async function decodeAudioBlobAt16k(blob,{signal}={}){
  if(typeof OfflineAudioContext==="undefined")throw new Error("オフライン音声デコードに対応していません");
  const decoder=new OfflineAudioContext(1,1,16000);
- const decoded=await decoder.decodeAudioData(await blob.arrayBuffer());
+ const encoded=await awaitWithAbort(blob.arrayBuffer(),signal);
+ const decoded=await awaitWithAbort(decoder.decodeAudioData(encoded),signal);
  if(decoded.sampleRate!==16000)throw new Error("音声デコードのサンプルレートが16kHzではありません");
  return decoded;
 }
@@ -823,7 +838,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
     status("長時間音声のため低メモリ高速再生モードで解析します…",true);
     await transcribeAudioByFastPlayback();job.assertActive();
    }else{
-    try{decodedAudio=await decodeAudioBlobAt16k(audioBlob)}
+    try{decodedAudio=await decodeAudioBlobAt16k(audioBlob,{signal:job.signal})}
     catch(decodeError){
      console.warn("Offline audio decode unavailable; falling back to accelerated media decoding",decodeError);
      status("直接デコードできない形式のため高速再生モードに切り替えます…",true);
@@ -837,7 +852,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
     }
    }
    if(asrOperationError)throw asrOperationError;
-   status("音声ファイルの文字起こしが完了しました");jobCompleted=true;return;
+   status("音声ファイルの文字起こしが完了しました");job.complete();jobCompleted=true;return;
   }
   resetTranscriptPlaybackSegments();discardPlaybackAudio();enrollmentChunks=[];enrollmentSamples=0;
   if(!audioContext||audioContext.state==="closed")audioContext=new AudioContext({latencyHint:"interactive"});
@@ -856,7 +871,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
   await stopLivePcm({signal:job.signal});
   filePcmTimelineActive=false;filePcmTimeline.reset();filePcmSampleCursor=0;
   if(asrOperationError)throw asrOperationError;
-  status("動画の文字起こしが完了しました");jobCompleted=true;
+  status("動画の文字起こしが完了しました");job.complete();jobCompleted=true;
  }catch(error){
   console.error("File transcription failed",error);
   if(job?.cancelled||error?.name==="AbortError")status("ファイルの文字起こしをキャンセルしました");
