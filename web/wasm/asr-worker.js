@@ -157,7 +157,9 @@ self.onmessage = async ({ data }) => {
           self.postMessage({ type: "dictionary-ready", count: dictionaryEntries.length });
         }
         const dictionaryOptions = dictionaryEntries.length ? "dictionary=/data/terms.json;hotwords_score=1.5" : "";
-        // The upstream Phase 24 path uses segment-level finalization for diarized ASR.\n        // Keep parallel_workers=1: this browser build intentionally has no pthreads.\n        const effectiveOptions = ["asr_unit=segment", data.options || "", dictionaryOptions, "embedding_model=/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx", "voiceprint_store=" + voiceprintPath].filter(Boolean).join(";");
+        // The upstream Phase 24 path uses segment-level finalization for diarized ASR.
+        // Keep parallel_workers=1: this browser build intentionally has no pthreads.
+        const effectiveOptions = ["asr_unit=segment", data.options || "", dictionaryOptions, "embedding_model=/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx", "voiceprint_store=" + voiceprintPath].filter(Boolean).join(";");
         const args = [
           modelDir,
           resolve(data.vadModelPath || "silero_vad.int8.onnx"),
