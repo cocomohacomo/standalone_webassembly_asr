@@ -718,7 +718,7 @@ async function verifyVideoFileTranscription(page) {
       const video = document.querySelector("#videoPreview");
       return { exists: !!video, readyState: video?.readyState, networkState: video?.networkState,
         duration: video?.duration, errorCode: video?.error?.code, errorMessage: video?.error?.message,
-        source: video?.currentSrc, fileSelected: !!window.videoFile, fileName: window.videoFile?.name,
+        source: video?.currentSrc, fileSelected: typeof videoFile !== "undefined" && !!videoFile, fileName: typeof videoFile !== "undefined" ? videoFile?.name : null,
         previewHidden: video?.hidden };
     });
     throw new Error("VIDEO_FILE_E2E: video metadata did not load: " + JSON.stringify(mediaState) + "; " + error.message);
