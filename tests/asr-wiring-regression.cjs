@@ -28,7 +28,16 @@ assert.match(deleteCase, /await persistVoiceprints\(\)/);
 
 // WASM hot path must use the same segment-level finalization unit as the optimized library path.
 assert.match(worker, /asr_unit=segment/);
-assert.match(worker, /parallel_workers=1/); // pthreads are deliberately unavailable in this Pages build.
+assert.match(wasmCmake, /SHERPA_EMBED_ASR_WITH_TRUNK ON/);
+assert.match(worker, /diarization_embed_backend=trunk/);
+assert.match(worker, /diarization_embed_trunk_share=1/);
+assert.match(worker, /diarization_asr_parallel=1/);
+assert.match(worker, /turn_commit_interval_sec=0\.5/);
+assert.match(exportsCpp, /parallel_workers=1/); // GitHub Pages profile remains single-threaded.
+assert.match(exportsCpp, /parallel_workers=3/); // Threaded host profile uses the upstream Phase 24 worker count.
+assert.match(wasmCmake, /WASM_ASR_ENABLE_PTHREADS/);
+assert.match(wasmCmake, /-sPTHREAD_POOL_SIZE=3/);
+assert.match(wasmBuild, /WASM_ASR_ENABLE_PTHREADS/);
 
 // SIMD128 must be enabled consistently for sherpa-onnx, the engine core and final module.
 assert.match(wasmBuild, /CMAKE_CXX_FLAGS_RELEASE=.*-msimd128/);
