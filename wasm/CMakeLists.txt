@@ -52,8 +52,9 @@ add_executable(sherpa_embed_asr_wasm "${CMAKE_CURRENT_LIST_DIR}/../src/wasm_expo
 target_link_libraries(sherpa_embed_asr_wasm PRIVATE sherpa_embed_asr "-Wl,--start-group" ${SHERPA_ONNX_STATIC_LIBS} "-Wl,--end-group")
 target_include_directories(sherpa_embed_asr_wasm PRIVATE
   "${ENGINE_SOURCE_DIR}/include" "${SHERPA_ONNX_ROOT}/include")
-target_compile_options(sherpa_embed_asr_wasm PRIVATE -O3 -fexceptions)
+target_compile_options(sherpa_embed_asr_wasm PRIVATE -O3 -msimd128 -fexceptions)
 target_link_options(sherpa_embed_asr_wasm PRIVATE
+  "-msimd128"
   "-sALLOW_MEMORY_GROWTH=1"
   "-sINITIAL_MEMORY=268435456"
   "-sSTACK_SIZE=8388608"
