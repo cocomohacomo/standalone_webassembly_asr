@@ -5,6 +5,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENGINE_SOURCE_DIR="${ENGINE_SOURCE_DIR:-${ROOT}/vendor/sherpa-embed-asr}"
 BUILD_DIR="${BUILD_DIR:-${ROOT}/build-wasm}"
 SHERPA_ONNX_ROOT="${SHERPA_ONNX_ROOT:-${ROOT}/.cache/sherpa-onnx-wasm}"
+WASM_ASR_ENABLE_PTHREADS="${WASM_ASR_ENABLE_PTHREADS:-OFF}"
 
 command -v emcmake >/dev/null 2>&1 || { echo "emcmake not found; activate emsdk first" >&2; exit 2; }
 test -f "${ENGINE_SOURCE_DIR}/CMakeLists.txt" || { echo "Pinned engine checkout missing; run scripts/clone-engine.sh" >&2; exit 3; }
@@ -27,3 +28,8 @@ cmake --build "${BUILD_DIR}" --target sherpa_embed_asr_wasm --parallel "${BUILD_
 test -f "${BUILD_DIR}/sherpa_embed_asr_wasm.js"
 test -f "${BUILD_DIR}/sherpa_embed_asr_wasm.wasm"
 echo "Final Emscripten module built: ${BUILD_DIR}/sherpa_embed_asr_wasm.js"
+echo "CAM++ trunk backend: enabled (split model files are optional; host fallback remains available)"
+echo "WASM pthread profile: ${WASM_ASR_ENABLE_PTHREADS}"
+if [[ "${WASM_ASR_ENABLE_PTHREADS}" == "ON" ]]; then
+  echo "Runtime host must send COOP: same-origin and COEP: require-corp headers."
+fi
