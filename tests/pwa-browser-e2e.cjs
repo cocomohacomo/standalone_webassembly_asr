@@ -303,16 +303,16 @@ async function verifyFilePreviewAndTranscription(page) {
   }
   await page.evaluate(() => {
     window.__decodeAudioDataCalls = 0;
-    window.__originalDecodeAudioData = AudioContext.prototype.decodeAudioData;
-    AudioContext.prototype.decodeAudioData = function (...args) {
-      window.__decodeAudioDataCalls++;
-      return window.__originalDecodeAudioData.apply(this, args);
-    };
     window.__offlineDecodeAudioDataCalls = 0;
-    window.__originalOfflineDecodeAudioData = OfflineAudioContext.prototype.decodeAudioData;
-    OfflineAudioContext.prototype.decodeAudioData = function (...args) {
-      window.__offlineDecodeAudioDataCalls++;
-      return window.__originalOfflineDecodeAudioData.apply(this, args);
+    window.__baseAudioContextPrototype = Object.getPrototypeOf(OfflineAudioContext.prototype);
+    window.__originalBaseDecodeAudioData = window.__baseAudioContextPrototype.decodeAudioData;
+    if (typeof window.__originalBaseDecodeAudioData !== "function") {
+      throw new Error("BaseAudioContext.decodeAudioData is unavailable");
+    }
+    window.__baseAudioContextPrototype.decodeAudioData = function (...args) {
+      if (this instanceof OfflineAudioContext) window.__offlineDecodeAudioDataCalls++;
+      else if (this instanceof AudioContext) window.__decodeAudioDataCalls++;
+      return window.__originalBaseDecodeAudioData.apply(this, args);
     };
   });
   await page.locator("#fileTranscribeBtn").click();
@@ -320,8 +320,7 @@ async function verifyFilePreviewAndTranscription(page) {
   const decodeCalls = await page.evaluate(() => {
     const calls = window.__decodeAudioDataCalls;
     const offlineCalls = window.__offlineDecodeAudioDataCalls;
-    AudioContext.prototype.decodeAudioData = window.__originalDecodeAudioData;
-    OfflineAudioContext.prototype.decodeAudioData = window.__originalOfflineDecodeAudioData;
+    window.__baseAudioContextPrototype.decodeAudioData = window.__originalBaseDecodeAudioData;
     return { realtime: calls, offline: offlineCalls };
   });
   if (decodeCalls.realtime !== 0 || decodeCalls.offline < 1) {
@@ -359,10 +358,11 @@ async function verifyFilePreviewAndTranscription(page) {
     const checkbox = document.querySelector("#speakerDisplaySetting");
     checkbox.checked = false;
     window.__backfillDecodeAudioDataCalls = 0;
-    window.__backfillOriginalDecodeAudioData = AudioContext.prototype.decodeAudioData;
-    AudioContext.prototype.decodeAudioData = function (...args) {
-      window.__backfillDecodeAudioDataCalls++;
-      return window.__backfillOriginalDecodeAudioData.apply(this, args);
+    window.__backfillBaseAudioContextPrototype = Object.getPrototypeOf(AudioContext.prototype);
+    window.__backfillOriginalBaseDecodeAudioData = window.__backfillBaseAudioContextPrototype.decodeAudioData;
+    window.__backfillBaseAudioContextPrototype.decodeAudioData = function (...args) {
+      if (this instanceof AudioContext) window.__backfillDecodeAudioDataCalls++;
+      return window.__backfillOriginalBaseDecodeAudioData.apply(this, args);
     };
   });
   await page.locator("#speakerDisplaySetting").check();
@@ -372,7 +372,7 @@ async function verifyFilePreviewAndTranscription(page) {
   );
   const backfillDecodeCalls = await page.evaluate(() => {
     const calls = window.__backfillDecodeAudioDataCalls;
-    AudioContext.prototype.decodeAudioData = window.__backfillOriginalDecodeAudioData;
+    window.__backfillBaseAudioContextPrototype.decodeAudioData = window.__backfillOriginalBaseDecodeAudioData;
     return calls;
   });
   if (backfillDecodeCalls !== 0) {
