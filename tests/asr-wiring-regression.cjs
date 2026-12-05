@@ -7,7 +7,7 @@ const worker = fs.readFileSync("web/wasm/asr-worker.js", "utf8");
 require("../web/audio/file-pipeline.js");
 const { PcmAckTransport, FileJob, MediaTimeline } = globalThis.VnnFilePipeline;
 const exportsCpp = fs.readFileSync("src/wasm_exports.cpp", "utf8");
-const serviceWorker = fs.readFileSync("sw.js", "utf8");
+const serviceWorker = fs.readFileSync("sw.js", "utf8");\nconst wasmBuild = fs.readFileSync("scripts/build-wasm.sh", "utf8");\nconst sherpaWasmBuild = fs.readFileSync("scripts/build-sherpa-onnx-wasm.sh", "utf8");\nconst wasmCmake = fs.readFileSync("wasm/CMakeLists.txt", "utf8");
 
 // Speaker labels must update both rendered text offsets and the logical cursor.
 assert.match(app, /function applySpeakerLabelToTranscript\(data\)[\s\S]*?transcriptLogicalLength\s*\+=\s*delta/);
@@ -23,7 +23,7 @@ const deleteCase = worker.slice(worker.indexOf('case "speaker-delete"'), worker.
 assert.match(renameCase, /await persistVoiceprints\(\)/);
 assert.match(deleteCase, /await persistVoiceprints\(\)/);
 
-// WASM wrappers normalize error state rather than exposing stale/empty errors.
+// WASM hot path must use the same segment-level finalization unit as the optimized library path.\nassert.match(worker, /asr_unit=segment/);\nassert.match(worker, /parallel_workers=1/); // pthreads are deliberately unavailable in this Pages build.\n\n// SIMD128 must be enabled consistently for sherpa-onnx, the engine core and final module.\nassert.match(wasmBuild, /CMAKE_CXX_FLAGS_RELEASE=.*-msimd128/);\nassert.match(sherpaWasmBuild, /CMAKE_CXX_FLAGS_RELEASE=.*-msimd128/);\nassert.match(wasmCmake, /target_compile_options\\(sherpa_embed_asr_wasm PRIVATE -O3 -msimd128/);\nassert.match(wasmCmake, /"-msimd128"/);\n\n// WASM wrappers normalize error state rather than exposing stale/empty errors.
 assert.match(exportsCpp, /int EngineResult\(int rc,const char\* fallback\)/);
 for (const name of ["rename_speaker", "voiceprint_delete", "label_speaker", "merge_speakers", "relabel", "voiceprint_save"]) {
   assert.match(exportsCpp, new RegExp("EngineResult\\([^;]*" + name));
