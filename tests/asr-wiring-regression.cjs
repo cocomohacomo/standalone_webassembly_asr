@@ -159,13 +159,13 @@ assert.ok(Math.abs(timedBlock.mediaEnd - 9) < 0.001, "worklet should stamp media
   abortController.abort();
   await assert.rejects(third, error => error.name === "AbortError");
   assert.equal(transport.pendingCount, 0);
-  const job = new FileJob(); job.markPcmSubmitted(); assert.equal(job.submittedPcm, 1);
+  const job = new FileJob(); job.markPcmSubmitted(); assert.equal(job.submittedPcm, 1); assert.equal(job.state, "streaming"); job.beginFlush(); assert.equal(job.state, "flushing"); job.complete(); assert.equal(job.state, "completed");
   job.cancel(); assert.throws(() => job.assertActive(), error => error.name === "AbortError");
   let cleanupOrder = [];
   job.defer(() => cleanupOrder.push("first"));
   job.defer(async () => cleanupOrder.push("second"));
   await job.finish(); await job.done;
-  assert.deepEqual(cleanupOrder, ["second", "first"], "file resources should be released in reverse acquisition order");
+  assert.deepEqual(cleanupOrder, ["second", "first"], "file resources should be released in reverse acquisition order");\n  const failedJob = new FileJob(); failedJob.fail(new Error("fixture failure")); assert.equal(failedJob.state, "failed"); assert.throws(() => failedJob.assertActive(), /fixture failure/); await failedJob.finish();
   const timeline = new MediaTimeline();
   for (let i = 0; i < 10000; i++) timeline.append({ pcmStart: i, pcmEnd: i + 1, mediaStart: i * 2, mediaEnd: (i + 1) * 2 });
   assert.equal(timeline.map(4321.5), 8643);
