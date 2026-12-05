@@ -36,7 +36,7 @@ assert.match(sherpaWasmBuild, /CMAKE_CXX_FLAGS_RELEASE=.*-msimd128/);
 assert.match(wasmCmake, /target_compile_options\(sherpa_embed_asr_wasm PRIVATE -O3 -msimd128/);
 assert.match(wasmCmake, /"-msimd128"/);
 
-// WASM wrappers normalize error state rather than exposing stale/empty errors.
+// Flush exports native stage timing so ASR and diarization costs are not conflated with browser transport.\nassert.match(exportsCpp, /wasm_asr_stats_json\\(void\\).*asr_engine_stats_json/);\nassert.match(wasmCmake, /_wasm_asr_stats_json/);\nassert.match(worker, /type: "engine-stats", stats: jsonFrom\\(runtime\\._wasm_asr_stats_json\\(\\)\\)/);\nassert.match(app, /data\\.type==="engine-stats"[\\s\\S]*?metrics\\.engineStats/);\nassert.match(fs.readFileSync("web/audio/file-pipeline.js", "utf8"), /engineStats:null/);\n\n// WASM wrappers normalize error state rather than exposing stale/empty errors.
 assert.match(exportsCpp, /int EngineResult\(int rc,const char\* fallback\)/);
 for (const name of ["rename_speaker", "voiceprint_delete", "label_speaker", "merge_speakers", "relabel", "voiceprint_save"]) {
   assert.match(exportsCpp, new RegExp("EngineResult\\([^;]*" + name));
