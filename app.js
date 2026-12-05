@@ -639,10 +639,10 @@ async function connectLivePcmSource(node,onPcm=null,mediaElement=null,onPcmError
  if(fileMediaClockTimer)clearInterval(fileMediaClockTimer);
  fileMediaClockTimer=0;
  if(filePcmTimelineActive){
-  fileMediaClockTimer=setInterval(()=>{
-   if(workletNode!==activeWorklet||activePcmMediaElement!==mediaElement)return;
-   activeWorklet.port.postMessage({type:"media-clock",audioTime:audioContext.currentTime,mediaTime:mediaElement.currentTime,playbackRate:mediaElement.playbackRate});
-  },50);
+  const postMediaClock=()=>{if(workletNode!==activeWorklet||activePcmMediaElement!==mediaElement)return;activeWorklet.port.postMessage({type:"media-clock",audioTime:audioContext.currentTime,mediaTime:mediaElement.currentTime,playbackRate:mediaElement.paused?0:mediaElement.playbackRate})};
+  postMediaClock();mediaElement.addEventListener("play",postMediaClock);mediaElement.addEventListener("pause",postMediaClock);
+  activeFileJob?.defer(()=>{mediaElement.removeEventListener("play",postMediaClock);mediaElement.removeEventListener("pause",postMediaClock)});
+  fileMediaClockTimer=setInterval(postMediaClock,50);
  }
  activeWorklet.port.onmessage=({data})=>{
   if(data.type==="flushed"){pendingPcmFlush?.();pendingPcmFlush=null;return}
