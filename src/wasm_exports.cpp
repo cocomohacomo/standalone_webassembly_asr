@@ -103,11 +103,15 @@ EMSCRIPTEN_KEEPALIVE int wasm_asr_speaker_batch_create(const char* embedding_mod
   opt.seg_overlap=false; opt.seg_aizuchi=false; opt.change_detection=false;
   g_speaker_batch=std::make_unique<sherpa_embed_asr::OnlineSpeakerClusterer>(opt);
   std::string warning;
-  if (!g_speaker_batch->LoadModels(&warning) || !g_speaker_batch->EmbeddingLoaded()) {
+  const bool all_models_loaded=g_speaker_batch->LoadModels(&warning);
+  // A missing split pair is recoverable: LoadModels() also attempts the
+  // unsplit sherpa-onnx extractor. Fail only when neither backend is ready.
+  if (!g_speaker_batch->EmbeddingLoaded()) {
     g_last_error=warning.empty()?"speaker embedding model unavailable":warning;
     g_speaker_batch.reset(); return -1;
   }
-  g_last_error.clear(); return 0;
+  g_last_error=(!all_models_loaded && !warning.empty())?warning:"";
+  return 0;
 }
 EMSCRIPTEN_KEEPALIVE const char* wasm_asr_speaker_batch_add(const float* samples,int32_t n,double t0) {
   g_last_error.clear();
