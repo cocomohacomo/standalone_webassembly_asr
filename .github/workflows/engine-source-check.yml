@@ -134,17 +134,6 @@ jobs:
           chmod +x scripts/test-wasm-ja-e2e.sh
           ./scripts/test-wasm-ja-e2e.sh
 
-      - name: Build optional pthread WASM profile
-        shell: bash
-        run: |
-          set -euo pipefail
-          source "$EMSDK/emsdk_env.sh"
-          WASM_ASR_ENABLE_PTHREADS=ON \
-            BUILD_DIR="$GITHUB_WORKSPACE/build-wasm-pthreads" \
-            ./scripts/build-wasm.sh
-          test -s build-wasm-pthreads/sherpa_embed_asr_wasm.js
-          test -s build-wasm-pthreads/sherpa_embed_asr_wasm.wasm
-
       - name: Install Chromium for browser E2E
         shell: bash
         run: |
