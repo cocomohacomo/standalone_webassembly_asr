@@ -12,8 +12,8 @@ function cstr(value){return runtime.stringToNewUTF8(String(value??""))}
 function jsonFrom(ptr){return ptr?runtime.UTF8ToString(ptr):"[]"}
 async function persistVoiceprints(){const path=cstr("/data/voiceprints.oed");const rc=runtime._wasm_asr_voiceprint_save(path);runtime._free(path);if(rc<0)throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));await saveVoiceprintPack(runtime.FS.readFile("/data/voiceprints.oed"));}
 
-const MODEL_CACHE_NAME = "vnn-asr-model-cache-v2";
-const MODEL_CACHE_VERSION = "v2";
+const MODEL_CACHE_NAME = "vnn-asr-model-cache-v3";
+const MODEL_CACHE_VERSION = "v3";
 function modelCacheRequest(key) {
   return new Request(new URL("/__vnn_model_cache__/" + encodeURIComponent(key), self.location.origin));
 }
@@ -205,10 +205,15 @@ self.onmessage = async ({ data }) => {
       case "speaker-backfill-start": {
         if (!engineReady) throw new Error("ASR engine is not initialized");
         if (speakerBatchActive) throw new Error("Speaker backfill batch is already active");
-        const path=cstr("/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx");
+        const embedding=cstr("/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx");
+        const trunk=cstr("/models/campplus_split/campplus_trunk.onnx");
+        const head=cstr("/models/campplus_split/campplus_head.onnx");
         let rc;
-        try { rc=runtime._wasm_asr_speaker_batch_create(path,Math.max(1,Math.min(20,Math.floor(Number(data.expectedSpeakers)||2)))); }
-        finally { runtime._free(path); }
+        try {
+          rc=runtime._wasm_asr_speaker_batch_create(
+            embedding,trunk,head,Math.max(1,Math.min(20,Math.floor(Number(data.expectedSpeakers)||2)))
+          );
+        } finally { runtime._free(embedding);runtime._free(trunk);runtime._free(head); }
         if(rc<0)throw new Error(runtime.UTF8ToString(runtime._wasm_asr_speaker_batch_last_error()));
         speakerBatchActive=true;
         self.postMessage({type:"speaker-backfill-started",requestId:data.requestId});
