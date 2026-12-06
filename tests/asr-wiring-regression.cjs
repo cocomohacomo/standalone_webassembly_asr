@@ -39,8 +39,6 @@ assert.ok(worker.includes("embedding,trunk,head"));
 assert.ok(exportsCpp.includes('opt.embed_backend="trunk"'));
 assert.ok(exportsCpp.includes("opt.embed_trunk_share=true"));
 assert.match(worker, /vnn-asr-model-cache-v3/);
-assert.match(exportsCpp, /opt\\.embed_backend="trunk"/);
-assert.match(exportsCpp, /opt\\.embed_trunk_share=true/);
 assert.match(exportsCpp, /parallel_workers=1/); // GitHub Pages profile remains single-threaded.
 assert.match(exportsCpp, /parallel_workers=3/); // Threaded host profile uses the upstream Phase 24 worker count.
 assert.match(wasmCmake, /WASM_ASR_ENABLE_PTHREADS/);
