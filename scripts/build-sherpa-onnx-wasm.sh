@@ -3,12 +3,16 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SHERPA_REPO="${SHERPA_ONNX_REPO_DIR:-${ROOT}/.cache/sherpa-onnx}"
-BUILD_DIR="${SHERPA_ONNX_BUILD_DIR:-${ROOT}/.cache/build-sherpa-onnx-wasm}"
-PREFIX="${SHERPA_ONNX_ROOT:-${ROOT}/.cache/sherpa-onnx-wasm}"
 SHERPA_ONNX_REF="17d5f144035fb35e13b787445fd3a0100998aa5a"
 WASM_ASR_ENABLE_PTHREADS="${WASM_ASR_ENABLE_PTHREADS:-OFF}"
 THREAD_FLAGS=""
-if [[ "${WASM_ASR_ENABLE_PTHREADS}" == "ON" ]]; then THREAD_FLAGS="-pthread"; fi
+PROFILE_SUFFIX=""
+if [[ "${WASM_ASR_ENABLE_PTHREADS}" == "ON" ]]; then
+  THREAD_FLAGS="-pthread"
+  PROFILE_SUFFIX="-pthreads"
+fi
+BUILD_DIR="${SHERPA_ONNX_BUILD_DIR:-${ROOT}/.cache/build-sherpa-onnx-wasm${PROFILE_SUFFIX}}"
+PREFIX="${SHERPA_ONNX_ROOT:-${ROOT}/.cache/sherpa-onnx-wasm${PROFILE_SUFFIX}}"
 
 command -v emcmake >/dev/null 2>&1 || { echo "emcmake not found; activate emsdk first" >&2; exit 2; }
 command -v git >/dev/null 2>&1 || { echo "git is required" >&2; exit 2; }
@@ -28,8 +32,9 @@ test "${actual}" = "${SHERPA_ONNX_REF}"
 export SHERPA_ONNX_IS_USING_BUILD_WASM_SH=ON
 emcmake cmake -S "${SHERPA_REPO}" -B "${BUILD_DIR}" \
   -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG -msimd128" \
-  -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -msimd128" \
+  -DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG -msimd128 ${THREAD_FLAGS}" \
+  -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -msimd128 ${THREAD_FLAGS}" \
+  -DCMAKE_EXE_LINKER_FLAGS_RELEASE="${THREAD_FLAGS}" \
   -DCMAKE_INSTALL_PREFIX="${PREFIX}" \
   -DBUILD_SHARED_LIBS=OFF \
   -DSHERPA_ONNX_ENABLE_PYTHON=OFF \
