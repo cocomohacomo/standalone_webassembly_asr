@@ -53,6 +53,10 @@ assert.match(exportsCpp, /parallel_workers=3/); // Threaded host profile uses th
 assert.match(wasmCmake, /WASM_ASR_ENABLE_PTHREADS/);
 assert.match(wasmCmake, /-sPTHREAD_POOL_SIZE=3/);
 assert.match(wasmBuild, /WASM_ASR_ENABLE_PTHREADS/);
+assert.match(sherpaWasmBuild, /THREAD_FLAGS="-pthread"/);
+assert.match(sherpaWasmBuild, /build-sherpa-onnx-wasm\\$\\{PROFILE_SUFFIX\\}/);
+assert.match(sherpaWasmBuild, /CMAKE_CXX_FLAGS_RELEASE=.*THREAD_FLAGS/);
+assert.match(wasmCmake, /Skip host distribution packaging for the WASM-only static adapter/);
 
 // SIMD128 must be enabled consistently for sherpa-onnx, the engine core and final module.
 assert.match(wasmBuild, /CMAKE_CXX_FLAGS_RELEASE=.*-msimd128/);
