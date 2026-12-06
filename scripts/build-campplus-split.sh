@@ -28,29 +28,40 @@ python3 "${ENGINE_SCRIPT}" --model "${MODEL}" --out-dir "${OUT}" --check
 test -s "${OUT}/campplus_trunk.onnx"
 test -s "${OUT}/campplus_head.onnx"
 
-python3 - "${OUT}" <<'PY'
+python3 - "${OUT}" "${MODEL}" <<'PY'
 import sys
 from pathlib import Path
 import onnx
 
 root = Path(sys.argv[1])
+source_path = Path(sys.argv[2])
+source = onnx.shape_inference.infer_shapes(onnx.load(str(source_path)), strict_mode=True, data_prop=True)
+source_types = {
+    value.name: value.type
+    for value in (*source.graph.input, *source.graph.output, *source.graph.value_info)
+}
 for name in ("campplus_trunk.onnx", "campplus_head.onnx"):
     path = root / name
     model = onnx.load(str(path), load_external_data=True)
-    # ONNX Extractor can omit inferred shape metadata on newly-created graph
-    # inputs. Re-run shape inference on each partition before strict checking.
+    # onnx.utils.Extractor may omit type metadata when promoting an
+    # intermediate tensor to a graph input/output. Restore exact types from
+    # the shape-inferred full model, then infer the partition once more.
+    for value in (*model.graph.input, *model.graph.output, *model.graph.value_info):
+        source_type = source_types.get(value.name)
+        if source_type is not None:
+            value.type.CopyFrom(source_type)
     model = onnx.shape_inference.infer_shapes(model, strict_mode=True, data_prop=True)
-    onnx.save(model, str(path))
-    onnx.checker.check_model(model, full_check=True)
-    assert path.stat().st_size > 1024, f"unexpectedly small split model: {path}"
     missing = [
         value.name for value in (*model.graph.input, *model.graph.output, *model.graph.value_info)
         if value.type.HasField("tensor_type") and not value.type.tensor_type.HasField("shape")
     ]
-    assert not missing, f"ONNX values missing shape metadata in {path.name}: {missing}"
+    if missing:
+        raise RuntimeError(f"ONNX values missing shape metadata in {path.name}: {missing}")
+    onnx.checker.check_model(model, full_check=True)
+    onnx.save(model, str(path))
+    assert path.stat().st_size > 1024, f"unexpectedly small split model: {path}"
     print(f"validated {path}: {path.stat().st_size} bytes")
 PY
-
 (
   cd "${MODELS}"
   sha256sum "${MODEL_NAME}" \
