@@ -56,6 +56,13 @@ endif()
 set(SHERPA_ONNX_ROOT "${SHERPA_ONNX_ROOT}" CACHE PATH "" FORCE)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 add_subdirectory("${_engine_build_src}" engine)
+# kaldi-native-fbank is fetched EXCLUDE_FROM_ALL by the pinned engine.
+# Exporting the static engine target requires its static dependency to belong
+# to the same export set; it is still linked into the final WASM executable.
+if(TARGET kaldi-native-fbank-core)
+  install(TARGETS kaldi-native-fbank-core EXPORT sherpa_embed_asrTargets
+    ARCHIVE DESTINATION lib)
+endif()
 
 add_executable(sherpa_embed_asr_wasm "${CMAKE_CURRENT_LIST_DIR}/../src/wasm_exports.cpp")
 target_link_libraries(sherpa_embed_asr_wasm PRIVATE sherpa_embed_asr "-Wl,--start-group" ${SHERPA_ONNX_STATIC_LIBS} "-Wl,--end-group")
