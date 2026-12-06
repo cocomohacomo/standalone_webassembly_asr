@@ -6,6 +6,9 @@ SHERPA_REPO="${SHERPA_ONNX_REPO_DIR:-${ROOT}/.cache/sherpa-onnx}"
 BUILD_DIR="${SHERPA_ONNX_BUILD_DIR:-${ROOT}/.cache/build-sherpa-onnx-wasm}"
 PREFIX="${SHERPA_ONNX_ROOT:-${ROOT}/.cache/sherpa-onnx-wasm}"
 SHERPA_ONNX_REF="17d5f144035fb35e13b787445fd3a0100998aa5a"
+WASM_ASR_ENABLE_PTHREADS="${WASM_ASR_ENABLE_PTHREADS:-OFF}"
+THREAD_FLAGS=""
+if [[ "${WASM_ASR_ENABLE_PTHREADS}" == "ON" ]]; then THREAD_FLAGS="-pthread"; fi
 
 command -v emcmake >/dev/null 2>&1 || { echo "emcmake not found; activate emsdk first" >&2; exit 2; }
 command -v git >/dev/null 2>&1 || { echo "git is required" >&2; exit 2; }
@@ -50,3 +53,4 @@ test -f "${PREFIX}/lib/libsherpa-onnx-c-api.a"
 test -n "$(find "${PREFIX}/lib" -maxdepth 1 -name 'lib*.a' -print -quit)"
 echo "sherpa-onnx C API installed: ${PREFIX}"
 echo "Pinned sherpa-onnx revision: ${actual}"
+echo "WASM pthread profile: ${WASM_ASR_ENABLE_PTHREADS}"
