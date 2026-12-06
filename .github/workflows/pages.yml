@@ -97,6 +97,17 @@ jobs:
           chmod +x scripts/clone-engine.sh
           ./scripts/clone-engine.sh
 
+      - name: Generate and verify split CAM++ models
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check "numpy==2.2.6" "onnx==1.19.1" "onnxruntime==1.23.2"
+          chmod +x scripts/build-campplus-split.sh
+          ./scripts/build-campplus-split.sh
+          test -s models/campplus_split/campplus_trunk.onnx
+          test -s models/campplus_split/campplus_head.onnx
+          (cd models && sha256sum -c SHA256SUMS)
+
       - name: Build browser WASM runtime
         shell: bash
         run: |
@@ -110,6 +121,9 @@ jobs:
           test -s web/wasm/dist/sherpa_embed_asr_wasm.js
           test -s web/wasm/dist/sherpa_embed_asr_wasm.wasm
           node --check web/wasm/dist/sherpa_embed_asr_wasm.js
+          test -s models/campplus_split/campplus_trunk.onnx
+          test -s models/campplus_split/campplus_head.onnx
+          (cd models && sha256sum -c SHA256SUMS)
 
       - name: Assemble and validate Pages artifact
         shell: bash
@@ -159,6 +173,10 @@ jobs:
               "web/wasm/pcm-worklet.js",
               "web/wasm/dist/sherpa_embed_asr_wasm.js",
               "web/wasm/dist/sherpa_embed_asr_wasm.wasm",
+              "models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx",
+              "models/campplus_split/campplus_trunk.onnx",
+              "models/campplus_split/campplus_head.onnx",
+              "models/SHA256SUMS",
           ]
           for name in required:
               path = root / name
