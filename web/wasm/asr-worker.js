@@ -12,8 +12,8 @@ function cstr(value){return runtime.stringToNewUTF8(String(value??""))}
 function jsonFrom(ptr){return ptr?runtime.UTF8ToString(ptr):"[]"}
 async function persistVoiceprints(){const path=cstr("/data/voiceprints.oed");const rc=runtime._wasm_asr_voiceprint_save(path);runtime._free(path);if(rc<0)throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));await saveVoiceprintPack(runtime.FS.readFile("/data/voiceprints.oed"));}
 
-const MODEL_CACHE_NAME = "vnn-asr-model-cache-v3";
-const MODEL_CACHE_VERSION = "v3";
+const MODEL_CACHE_NAME = "vnn-asr-model-cache-v2";
+const MODEL_CACHE_VERSION = "v2";
 function modelCacheRequest(key) {
   return new Request(new URL("/__vnn_model_cache__/" + encodeURIComponent(key), self.location.origin));
 }
