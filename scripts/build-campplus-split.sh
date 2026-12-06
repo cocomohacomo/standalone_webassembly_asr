@@ -37,8 +37,17 @@ root = Path(sys.argv[1])
 for name in ("campplus_trunk.onnx", "campplus_head.onnx"):
     path = root / name
     model = onnx.load(str(path), load_external_data=True)
-    onnx.checker.check_model(model)
+    # ONNX Extractor can omit inferred shape metadata on newly-created graph
+    # inputs. Re-run shape inference on each partition before strict checking.
+    model = onnx.shape_inference.infer_shapes(model, strict_mode=True, data_prop=True)
+    onnx.save(model, str(path))
+    onnx.checker.check_model(model, full_check=True)
     assert path.stat().st_size > 1024, f"unexpectedly small split model: {path}"
+    missing = [
+        value.name for value in (*model.graph.input, *model.graph.output, *model.graph.value_info)
+        if value.type.HasField("tensor_type") and not value.type.tensor_type.HasField("shape")
+    ]
+    assert not missing, f"ONNX values missing shape metadata in {path.name}: {missing}"
     print(f"validated {path}: {path.stat().st_size} bytes")
 PY
 
