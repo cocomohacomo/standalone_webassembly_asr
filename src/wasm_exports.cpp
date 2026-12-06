@@ -42,7 +42,7 @@ int EngineResult(int rc,const char* fallback) {
   return rc;
 }
 const char* ReadJson(int (*fn)(const AsrEngine*, char*, int32_t)) {
-  std::vector<char> b(262144, '\\0');
+  std::vector<char> b(262144, '\0');
   int n=fn(g_engine,b.data(),static_cast<int32_t>(b.size()));
   if(n<0){const char* e=EngineError();g_last_error=(e&&*e)?e:"speaker API failed";g_json="";return g_json.c_str();}
   g_last_error.clear();g_json.assign(b.data()); return g_json.c_str();
@@ -53,9 +53,9 @@ EMSCRIPTEN_KEEPALIVE const char* wasm_asr_options_dump(const char* options) {
   AsrConfig c; asr_config_init_defaults(&c);
   std::string o="parallel_workers=1;correction_suggest=0;seibunka=0;continuous_time=0";
   if(options&&*options){o+=";";o+=options;}
-  std::vector<char>b(65536,'\\0');
+  std::vector<char>b(65536,'\0');
   int rc=asr_options_dump(&c,o.c_str(),b.data(),static_cast<int32_t>(b.size()));
-  g_options_dump=rc<0?std::string("{\\\"error\\\":\\\"")+b.data()+"\\\"}":b.data();
+  g_options_dump=rc<0?std::string("{\"error\":\"")+b.data()+"\"}":b.data();
   return g_options_dump.c_str();
 }
 EMSCRIPTEN_KEEPALIVE int wasm_asr_create(const char* model_dir,const char* vad,
@@ -82,8 +82,7 @@ EMSCRIPTEN_KEEPALIVE int wasm_asr_speaker_batch_create(const char* embedding_mod
   g_speaker_batch.reset();
   g_last_error.clear();
   if (!embedding_model || !*embedding_model) { g_last_error="speaker embedding model path is empty"; return -1; }
-  sherpa_embed_asr::DiarizationOptions opt;
-  opt.sample_rate=16000; opt.embedding_model=embedding_model;
+  sherpa_embed_asr::DiarizationOptions opt;  opt.sample_rate=16000; opt.embedding_model=embedding_model;
   // Prefer the split CAM++ trunk/head path. Keep the unsplit model as the
   // library's explicit fallback if either split asset cannot be loaded.
   opt.embed_backend="trunk";
@@ -98,3 +97,41 @@ EMSCRIPTEN_KEEPALIVE int wasm_asr_speaker_batch_create(const char* embedding_mod
   const bool all_models_loaded=g_speaker_batch->LoadModels(&warning);
   // A missing split pair is recoverable: LoadModels() also attempts the
   // unsplit sherpa-onnx extractor. Fail only when neither backend is ready.
+  if (!g_speaker_batch->EmbeddingLoaded()) {
+    g_last_error=warning.empty()?"speaker embedding model unavailable":warning;
+    g_speaker_batch.reset(); return -1;
+  }
+  g_last_error=(!all_models_loaded && !warning.empty())?warning:"";
+  return 0;
+}
+EMSCRIPTEN_KEEPALIVE const char* wasm_asr_speaker_batch_add(const float* samples,int32_t n,double t0) {
+  g_last_error.clear();
+  if(!g_speaker_batch || !samples || n<=0) { g_last_error="speaker batch is not initialized or audio is empty"; return "{}"; }
+  auto pieces=g_speaker_batch->LabelSegment(samples,n,t0);
+  std::string speaker; int32_t best=0;
+  for(const auto& piece:pieces) { const int32_t duration=piece.end-piece.start;
+    if(!piece.speaker.empty() && duration>best) { best=duration; speaker=piece.speaker; } }
+  g_json="{\"speaker\":\""+JsonEscape(speaker)+"\"}"; return g_json.c_str();
+}
+EMSCRIPTEN_KEEPALIVE void wasm_asr_speaker_batch_destroy(void){g_speaker_batch.reset();g_last_error.clear();}
+EMSCRIPTEN_KEEPALIVE int wasm_asr_diarization_available(void){return asr_diarization_available();}
+EMSCRIPTEN_KEEPALIVE int wasm_asr_voiceprint_available(void){return g_engine?asr_engine_voiceprint_available(g_engine):0;}
+EMSCRIPTEN_KEEPALIVE const char* wasm_asr_stats_json(void){return g_engine?ReadJson(asr_engine_stats_json):"{}";}
+EMSCRIPTEN_KEEPALIVE const char* wasm_asr_speakers_json(void){return g_engine?ReadJson(asr_engine_speakers_json):"[]";}
+EMSCRIPTEN_KEEPALIVE const char* wasm_asr_voiceprint_profiles(void){return g_engine?ReadJson(asr_engine_voiceprint_profiles):"[]";}
+EMSCRIPTEN_KEEPALIVE const char* wasm_asr_voiceprint_suggest(int32_t k){
+ if(!g_engine){g_last_error="ASR engine is not initialized";return "[]";}std::vector<char>b(65536,'\0');int r=asr_engine_voiceprint_suggest(g_engine,k,b.data(),b.size());
+ if(r<0){const char*e=EngineError();g_last_error=(e&&*e)?e:"voiceprint suggest failed";return "[]";}g_last_error.clear();g_json=b.data();return g_json.c_str();
+}
+EMSCRIPTEN_KEEPALIVE int wasm_asr_enroll_speaker(const float*s,int32_t n,const char*id,const char*name){
+ if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}return EngineResult(asr_engine_enroll_speaker(g_engine,s,n,id,name),"speaker enrollment failed");
+}
+EMSCRIPTEN_KEEPALIVE int wasm_asr_rename_speaker(const char*id,const char*name){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}return EngineResult(asr_engine_rename_speaker(g_engine,id,name),"speaker rename failed");}
+EMSCRIPTEN_KEEPALIVE int wasm_asr_delete_voiceprint(const char*id){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}return EngineResult(asr_engine_voiceprint_delete(g_engine,id),"speaker delete failed");}
+EMSCRIPTEN_KEEPALIVE int wasm_asr_label_speaker(double t0,double t1,const char*id,const char*name){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}return EngineResult(asr_engine_label_speaker(g_engine,t0,t1,id,name),"speaker label failed");}
+EMSCRIPTEN_KEEPALIVE int wasm_asr_reject_speaker(double t0,double t1,const char*id){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}return EngineResult(asr_engine_reject_speaker(g_engine,t0,t1,id),"speaker rejection failed");}
+EMSCRIPTEN_KEEPALIVE int wasm_asr_unlabel_speaker(double t0,double t1){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}return EngineResult(asr_engine_unlabel_speaker(g_engine,t0,t1),"speaker unlabel failed");}
+EMSCRIPTEN_KEEPALIVE int wasm_asr_merge_speakers(const char*a,const char*b){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}return EngineResult(asr_engine_merge_speakers(g_engine,a,b),"speaker merge failed");}
+EMSCRIPTEN_KEEPALIVE int wasm_asr_relabel(void){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}return EngineResult(asr_engine_relabel(g_engine),"speaker relabel failed");}
+EMSCRIPTEN_KEEPALIVE int wasm_asr_voiceprint_save(const char*path){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}return EngineResult(asr_engine_voiceprint_save(g_engine,path),"voiceprint save failed");}
+}
