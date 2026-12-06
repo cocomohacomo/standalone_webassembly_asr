@@ -33,6 +33,11 @@ assert.match(worker, /diarization_embed_backend=trunk/);
 assert.match(worker, /diarization_embed_trunk_share=1/);
 assert.match(worker, /diarization_asr_parallel=1/);
 assert.match(worker, /turn_commit_interval_sec=0\.5/);
+assert.match(app, /campplus_split\\/campplus_trunk\\.onnx/);
+assert.match(app, /campplus_split\\/campplus_head\\.onnx/);
+assert.match(worker, /_wasm_asr_speaker_batch_create\\([\\s\\S]*?trunk,head/);
+assert.match(exportsCpp, /opt\\.embed_backend="trunk"/);
+assert.match(exportsCpp, /opt\\.embed_trunk_share=true/);
 assert.match(exportsCpp, /parallel_workers=1/); // GitHub Pages profile remains single-threaded.
 assert.match(exportsCpp, /parallel_workers=3/); // Threaded host profile uses the upstream Phase 24 worker count.
 assert.match(wasmCmake, /WASM_ASR_ENABLE_PTHREADS/);
