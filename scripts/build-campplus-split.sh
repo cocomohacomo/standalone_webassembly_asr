@@ -108,7 +108,8 @@ max_error = float(np.max(np.abs(full_embedding - split_embedding)))
 print(f"post-validation max|full-split|={max_error:.3e} shape={split_embedding.shape}")
 if max_error > 1e-4:
     raise SystemExit(f"post-validation parity failed: {max_error}")
-PY(
+PY
+(
   cd "${MODELS}"
   sha256sum "${MODEL_NAME}" \
     campplus_split/campplus_trunk.onnx \
