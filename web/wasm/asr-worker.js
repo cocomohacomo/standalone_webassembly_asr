@@ -112,6 +112,11 @@ async function installModelFiles(files, modelRoot) {
       completed++;
       self.postMessage({ type: "model-file-ready", path: target, completed, total: files.length });
     } catch (error) {
+      if (item.optional === true) {
+        console.warn("Optional model unavailable; engine may use its host fallback:", item.path, error);
+        self.postMessage({ type: "model-file-optional-missing", path: item.path });
+        continue;
+      }
       throw new Error("Failed model " + item.path + ": " + String(error?.message || error));
     }
   }
