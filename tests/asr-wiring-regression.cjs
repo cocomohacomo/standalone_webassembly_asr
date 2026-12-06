@@ -41,6 +41,8 @@ assert.ok(worker.includes("item.optional === true"));
 assert.ok(worker.includes("embedding,trunk,head"));
 assert.ok(exportsCpp.includes('opt.embed_backend="trunk"'));
 assert.ok(exportsCpp.includes("opt.embed_trunk_share=true"));
+assert.match(exportsCpp, /all_models_loaded=g_speaker_batch->LoadModels/);
+assert.match(exportsCpp, /if \(!g_speaker_batch->EmbeddingLoaded\(\)\)/);
 assert.match(splitModelBuild, /EXPECTED_SHA256="f682b514c05d947ee3fa91cd6ec6c5c7543479a128373fa29b1faedccd21fd11"/);
 assert.match(splitModelBuild, /--check/);
 assert.match(splitModelBuild, /sha256sum -c SHA256SUMS/);
