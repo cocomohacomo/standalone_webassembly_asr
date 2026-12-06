@@ -43,7 +43,7 @@ string(APPEND _engine_cmake "\nendif() # Skip host distribution packaging for th
 if(NOT _engine_cmake MATCHES "add_library\\(sherpa_embed_asr STATIC")
   message(FATAL_ERROR "Could not apply expected static-library adaptation; upstream CMake changed")
 endif()
-set(_expected_package_guard "if(NOT EMSCRIPTEN)\\ninstall(TARGETS sherpa_embed_asr EXPORT sherpa_embed_asrTargets")
+set(_expected_package_guard "if(NOT EMSCRIPTEN)\ninstall(TARGETS sherpa_embed_asr EXPORT sherpa_embed_asrTargets")
 string(FIND "${_engine_cmake}" "${_expected_package_guard}" _package_guard_pos)
 if(_package_guard_pos EQUAL -1)
   message(FATAL_ERROR "Could not disable host package export for the WASM-only static adapter")
