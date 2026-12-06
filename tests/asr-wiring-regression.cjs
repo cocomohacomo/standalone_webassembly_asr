@@ -9,6 +9,7 @@ const { PcmAckTransport, FileJob, MediaTimeline } = globalThis.VnnFilePipeline;
 const exportsCpp = fs.readFileSync("src/wasm_exports.cpp", "utf8");
 const serviceWorker = fs.readFileSync("sw.js", "utf8");
 const wasmBuild = fs.readFileSync("scripts/build-wasm.sh", "utf8");
+const splitModelBuild = fs.readFileSync("scripts/build-campplus-split.sh", "utf8");
 const sherpaWasmBuild = fs.readFileSync("scripts/build-sherpa-onnx-wasm.sh", "utf8");
 const wasmCmake = fs.readFileSync("wasm/CMakeLists.txt", "utf8");
 
@@ -38,7 +39,11 @@ assert.ok(app.includes("campplus_split/campplus_head.onnx"));
 assert.ok(worker.includes("embedding,trunk,head"));
 assert.ok(exportsCpp.includes('opt.embed_backend="trunk"'));
 assert.ok(exportsCpp.includes("opt.embed_trunk_share=true"));
-assert.match(worker, /vnn-asr-model-cache-v3/);
+assert.match(splitModelBuild, /EXPECTED_SHA256="f682b514c05d947ee3fa91cd6ec6c5c7543479a128373fa29b1faedccd21fd11"/);
+assert.match(splitModelBuild, /--check/);
+assert.match(splitModelBuild, /sha256sum -c SHA256SUMS/);
+
+assert.match(worker, /vnn-asr-model-cache-v2/);
 assert.match(exportsCpp, /parallel_workers=1/); // GitHub Pages profile remains single-threaded.
 assert.match(exportsCpp, /parallel_workers=3/); // Threaded host profile uses the upstream Phase 24 worker count.
 assert.match(wasmCmake, /WASM_ASR_ENABLE_PTHREADS/);
