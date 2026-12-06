@@ -48,14 +48,11 @@ assert.match(splitModelBuild, /--check/);
 assert.match(splitModelBuild, /sha256sum -c SHA256SUMS/);
 
 assert.match(worker, /vnn-asr-model-cache-v2/);
-assert.match(exportsCpp, /parallel_workers=1/); // GitHub Pages profile remains single-threaded.
-assert.match(exportsCpp, /parallel_workers=3/); // Threaded host profile uses the upstream Phase 24 worker count.
-assert.match(wasmCmake, /WASM_ASR_ENABLE_PTHREADS/);
-assert.match(wasmCmake, /-sPTHREAD_POOL_SIZE=3/);
-assert.match(wasmBuild, /WASM_ASR_ENABLE_PTHREADS/);
-assert.match(sherpaWasmBuild, /THREAD_FLAGS="-pthread"/);
-assert.ok(sherpaWasmBuild.includes("build-sherpa-onnx-wasm${PROFILE_SUFFIX}"));
-assert.match(sherpaWasmBuild, /CMAKE_CXX_FLAGS_RELEASE=.*THREAD_FLAGS/);
+assert.match(exportsCpp, /parallel_workers=1/);
+assert.doesNotMatch(exportsCpp, /WASM_ASR_ENABLE_PTHREADS|parallel_workers=3/);
+assert.doesNotMatch(wasmCmake, /WASM_ASR_ENABLE_PTHREADS|-pthread|PTHREAD_POOL_SIZE/);
+assert.doesNotMatch(wasmBuild, /WASM_ASR_ENABLE_PTHREADS/);
+assert.doesNotMatch(sherpaWasmBuild, /WASM_ASR_ENABLE_PTHREADS|THREAD_FLAGS|-pthread|PROFILE_SUFFIX/);
 assert.match(wasmCmake, /Skip host distribution packaging for the WASM-only static adapter/);
 
 // SIMD128 must be enabled consistently for sherpa-onnx, the engine core and final module.
