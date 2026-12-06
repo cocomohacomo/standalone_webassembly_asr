@@ -34,6 +34,7 @@ assert.match(worker, /diarization_embed_backend=trunk/);
 assert.match(worker, /diarization_embed_trunk_share=1/);
 assert.match(worker, /diarization_asr_parallel=1/);
 assert.match(worker, /turn_commit_interval_sec=0\.5/);
+assert.match(worker, /parallel_workers=1/); // Browser WASM runtime is explicitly single-threaded.
 assert.ok(app.includes("campplus_split/campplus_trunk.onnx"));
 assert.ok(app.includes("campplus_split/campplus_head.onnx"));
 assert.ok(app.includes('path:"campplus_split/campplus_trunk.onnx",optional:true'));
