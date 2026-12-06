@@ -28,9 +28,7 @@ and verifies the pinned SHA. See [engine integration](engine/README.md).
 
 ## Emscripten core build
 
-See [WASM build prerequisites and current boundary](wasm/README.md). The first cross-build
-requires an Emscripten-built sherpa-onnx C API prefix; the engine's CAM++ trunk path is disabled
-for this initial target. This archive build alone is not yet browser inference.
+See [WASM build prerequisites and current boundary](wasm/README.md). The build produces the browser WASM runtime with the pinned engine CAM++ trunk path enabled. The Pages workflow generates and verifies the split CAM++ model pair, packages the runtime and model assets, and runs the browser/audio validation jobs before deployment.
 
 ## Deploy to GitHub Pages
 
