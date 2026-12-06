@@ -62,7 +62,7 @@ jobs:
           node tests/pcm-resampler.cjs
           node tests/asr-wiring-regression.cjs
           grep -q 'SHERPA_EMBED_ASR_WITH_TRUNK ON' wasm/CMakeLists.txt
-          grep -q 'WASM_ASR_ENABLE_PTHREADS' scripts/build-wasm.sh
+          ! grep -R -q 'WASM_ASR_ENABLE_PTHREADS' scripts/build-wasm.sh scripts/build-sherpa-onnx-wasm.sh wasm/CMakeLists.txt
           python3 - <<'PY'
           import json
           from pathlib import Path
