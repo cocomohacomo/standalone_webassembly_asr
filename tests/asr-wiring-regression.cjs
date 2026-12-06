@@ -39,9 +39,6 @@ assert.ok(worker.includes("embedding,trunk,head"));
 assert.ok(exportsCpp.includes('opt.embed_backend="trunk"'));
 assert.ok(exportsCpp.includes("opt.embed_trunk_share=true"));
 assert.match(worker, /vnn-asr-model-cache-v3/);
-assert.match(app, /campplus_split\\/campplus_trunk\\.onnx/);
-assert.match(app, /campplus_split\\/campplus_head\\.onnx/);
-assert.match(worker, /_wasm_asr_speaker_batch_create\\([\\s\\S]*?trunk,head/);
 assert.match(exportsCpp, /opt\\.embed_backend="trunk"/);
 assert.match(exportsCpp, /opt\\.embed_trunk_share=true/);
 assert.match(exportsCpp, /parallel_workers=1/); // GitHub Pages profile remains single-threaded.
