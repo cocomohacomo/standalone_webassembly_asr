@@ -115,5 +115,6 @@ PY
     campplus_split/campplus_trunk.onnx \
     campplus_split/campplus_head.onnx > SHA256SUMS
   sha256sum -c SHA256SUMS
+  cat SHA256SUMS
 )
 echo "CAM++ split models generated and parity-checked."
