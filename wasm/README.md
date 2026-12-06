@@ -71,10 +71,14 @@ utterance plus 120 ms context, and attaches speaker IDs to existing chunks
 without rerunning ASR or changing text/timestamps. The expected speaker count
 remains a clustering prior, not a hard cap.
 
-**Model limitation:** the repository currently ships only the unsplit CAM++
-ONNX file. The trunk/head model files referenced by the optimized profile are
-not yet part of `MODEL_FILES`, so trunk-share falls back to host until the
-matching split artifacts are added and validated.
+The Pages build generates the split CAM++ files from the pinned, SHA-256-verified
+unsplit model using the pinned engine's `split_campplus_trunk.py`. It checks
+full-vs-split embedding parity with ONNX Runtime, validates both ONNX graphs,
+writes `models/SHA256SUMS`, and publishes all three model files. The app loads
+the split files into the WASM filesystem and persistent model cache. Both the
+streaming diarization path and speaker-only backfill select the trunk backend;
+the unsplit model remains the explicit fallback if the optimized pair cannot
+be loaded.
 
 The AudioWorklet-to-Worker stream is credit-based: at most four PCM blocks are
 in flight and at most fifty are queued. Worker errors acknowledge their
