@@ -46,20 +46,15 @@ turn-commit interval. If the split CAM++ files are absent, the library retains
 its documented host-extractor fallback; the existing unsplit CAM++ model is
 still used for speaker-only backfill.
 
-The default GitHub Pages build remains single-threaded because GitHub Pages
-does not provide configurable COOP/COEP response headers. It therefore keeps
-`parallel_workers=1`. A separate threaded profile can be built with:
-
-```bash
-WASM_ASR_ENABLE_PTHREADS=ON ./scripts/build-wasm.sh
-```
-
-That profile enables Emscripten pthreads and prewarms three worker threads,
-and selects `parallel_workers=3` in the engine. It must only be hosted with
-`Cross-Origin-Opener-Policy: same-origin` and
-`Cross-Origin-Embedder-Policy: require-corp` so the page is cross-origin
-isolated and `SharedArrayBuffer` is available. Do not deploy this profile to
-GitHub Pages without verifying those headers and browser isolation.
+All supported browser builds use a single-threaded SIMD128 runtime and
+`parallel_workers=1`. This is an intentional dependency boundary, not merely a
+GitHub Pages hosting limitation: the pinned sherpa-onnx revision downloads a
+prebuilt single-threaded ONNX Runtime WASM archive, which cannot be linked into
+an Emscripten shared-memory module. The upstream sherpa-onnx project also
+removed its WASM pthread profile because it added complexity without a
+sufficient speed benefit. Do not add `-pthread` only at the final adapter
+layer; every static dependency would need a compatible atomics/bulk-memory
+build, and the pinned ONNX Runtime archive is not built that way.
 
 Speaker-only backfill explicitly selects the standard sherpa-onnx CAM++
 embedding extractor (`embed_backend="host"`) using the unsplit model already
