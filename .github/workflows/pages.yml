@@ -97,11 +97,17 @@ jobs:
           chmod +x scripts/clone-engine.sh
           ./scripts/clone-engine.sh
 
+      - name: Set up Python for ONNX tooling
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
       - name: Generate and verify split CAM++ models
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m pip install --disable-pip-version-check "numpy==2.2.6" "onnx==1.19.1" "onnxruntime==1.23.2"
+          python --version
+          python -m pip install --disable-pip-version-check --only-binary=:all: "numpy==2.2.6" "onnx==1.19.1" "onnxruntime==1.23.2"
           chmod +x scripts/build-campplus-split.sh
           ./scripts/build-campplus-split.sh
           test -s models/campplus_split/campplus_trunk.onnx
