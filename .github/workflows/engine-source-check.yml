@@ -7,6 +7,8 @@ on:
       - "scripts/clone-engine.sh"
       - "scripts/build-wasm.sh"
       - "scripts/build-sherpa-onnx-wasm.sh"
+      - "scripts/build-campplus-split.sh"
+      - "models/**"
       - "wasm/**"
       - "src/wasm_exports.cpp"
       - "web/wasm/**"
@@ -108,6 +110,15 @@ jobs:
           chmod +x scripts/clone-engine.sh
           ./scripts/clone-engine.sh
 
+      - name: Generate and verify split CAM++ models
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check "numpy==2.2.6" "onnx==1.19.1" "onnxruntime==1.23.2"
+          chmod +x scripts/build-campplus-split.sh
+          ./scripts/build-campplus-split.sh
+          (cd models && sha256sum -c SHA256SUMS)
+
       - name: Build sherpa-onnx C API, ONNX Runtime and final WASM module
         shell: bash
         run: |
@@ -115,6 +126,9 @@ jobs:
           source "$EMSDK/emsdk_env.sh"
           chmod +x scripts/build-sherpa-onnx-wasm.sh scripts/build-wasm.sh
           ./scripts/build-wasm.sh
+          test -s models/campplus_split/campplus_trunk.onnx
+          test -s models/campplus_split/campplus_head.onnx
+          (cd models && sha256sum -c SHA256SUMS)
           mkdir -p web/wasm/dist
           cp build-wasm/sherpa_embed_asr_wasm.js build-wasm/sherpa_embed_asr_wasm.wasm web/wasm/dist/
           chmod +x scripts/test-wasm-ja-e2e.sh

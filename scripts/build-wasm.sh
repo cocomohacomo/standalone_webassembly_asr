@@ -27,3 +27,5 @@ cmake --build "${BUILD_DIR}" --target sherpa_embed_asr_wasm --parallel "${BUILD_
 test -f "${BUILD_DIR}/sherpa_embed_asr_wasm.js"
 test -f "${BUILD_DIR}/sherpa_embed_asr_wasm.wasm"
 echo "Final Emscripten module built: ${BUILD_DIR}/sherpa_embed_asr_wasm.js"
+echo "CAM++ trunk backend: enabled (split model files are optional; host fallback remains available)"
+echo "WASM profile: single-threaded SIMD128"

@@ -112,6 +112,11 @@ async function installModelFiles(files, modelRoot) {
       completed++;
       self.postMessage({ type: "model-file-ready", path: target, completed, total: files.length });
     } catch (error) {
+      if (item.optional === true) {
+        console.warn("Optional model unavailable; engine may use its host fallback:", item.path, error);
+        self.postMessage({ type: "model-file-optional-missing", path: item.path });
+        continue;
+      }
       throw new Error("Failed model " + item.path + ": " + String(error?.message || error));
     }
   }
@@ -158,8 +163,8 @@ self.onmessage = async ({ data }) => {
         }
         const dictionaryOptions = dictionaryEntries.length ? "dictionary=/data/terms.json;hotwords_score=1.5" : "";
         // The upstream Phase 24 path uses segment-level finalization for diarized ASR.
-        // Keep parallel_workers=1: this browser build intentionally has no pthreads.
-        const effectiveOptions = ["asr_unit=segment", data.options || "", dictionaryOptions, "embedding_model=/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx", "voiceprint_store=" + voiceprintPath].filter(Boolean).join(";");
+        // The pinned upstream ONNX Runtime WASM SIMD archive is single-threaded.
+        const effectiveOptions = ["asr_unit=segment", "diarization_embed_backend=trunk", "diarization_trunk_model=/models/campplus_split/campplus_trunk.onnx", "diarization_head_model=/models/campplus_split/campplus_head.onnx", "diarization_embed_trunk_share=1", "diarization_asr_parallel=1", "turn_commit_interval_sec=0.5", "parallel_workers=1", data.options || "", dictionaryOptions, "embedding_model=/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx", "voiceprint_store=" + voiceprintPath].filter(Boolean).join(";");
         const args = [
           modelDir,
           resolve(data.vadModelPath || "silero_vad.int8.onnx"),
@@ -205,10 +210,15 @@ self.onmessage = async ({ data }) => {
       case "speaker-backfill-start": {
         if (!engineReady) throw new Error("ASR engine is not initialized");
         if (speakerBatchActive) throw new Error("Speaker backfill batch is already active");
-        const path=cstr("/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx");
+        const embedding=cstr("/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx");
+        const trunk=cstr("/models/campplus_split/campplus_trunk.onnx");
+        const head=cstr("/models/campplus_split/campplus_head.onnx");
         let rc;
-        try { rc=runtime._wasm_asr_speaker_batch_create(path,Math.max(1,Math.min(20,Math.floor(Number(data.expectedSpeakers)||2)))); }
-        finally { runtime._free(path); }
+        try {
+          rc=runtime._wasm_asr_speaker_batch_create(
+            embedding,trunk,head,Math.max(1,Math.min(20,Math.floor(Number(data.expectedSpeakers)||2)))
+          );
+        } finally { runtime._free(embedding);runtime._free(trunk);runtime._free(head); }
         if(rc<0)throw new Error(runtime.UTF8ToString(runtime._wasm_asr_speaker_batch_last_error()));
         speakerBatchActive=true;
         self.postMessage({type:"speaker-backfill-started",requestId:data.requestId});

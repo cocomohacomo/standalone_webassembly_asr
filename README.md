@@ -28,9 +28,7 @@ and verifies the pinned SHA. See [engine integration](engine/README.md).
 
 ## Emscripten core build
 
-See [WASM build prerequisites and current boundary](wasm/README.md). The first cross-build
-requires an Emscripten-built sherpa-onnx C API prefix; the engine's CAM++ trunk path is disabled
-for this initial target. This archive build alone is not yet browser inference.
+See [WASM build prerequisites and current boundary](wasm/README.md). The build produces the browser WASM runtime with the pinned engine CAM++ trunk path enabled. The Pages workflow generates and verifies the split CAM++ model pair, packages the runtime and model assets, and runs the browser/audio validation jobs before deployment.
 
 ## Deploy to GitHub Pages
 
@@ -62,7 +60,7 @@ The app shell and compiled WASM runtime are precached by the Service Worker. On 
 
 The application and ASR engine have separate license scopes. The embedded
 `sherpa-embed-asr` engine is MIT-licensed at pinned revision
-`75c71c4ee70e05ec8e9b301fd9aaad1934322d23`. Its bundled sherpa-onnx and ONNX
+`82f6c2f75980610b9e415e1f8c4a0f1479c8749b`. Its bundled sherpa-onnx and ONNX
 Runtime dependencies retain their own Apache-2.0 / MIT terms and notices.
 The copied upstream notices and license texts are in [licenses/](licenses/).
 Model artifacts have separate terms documented in

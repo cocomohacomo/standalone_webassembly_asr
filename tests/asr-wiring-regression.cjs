@@ -9,6 +9,7 @@ const { PcmAckTransport, FileJob, MediaTimeline } = globalThis.VnnFilePipeline;
 const exportsCpp = fs.readFileSync("src/wasm_exports.cpp", "utf8");
 const serviceWorker = fs.readFileSync("sw.js", "utf8");
 const wasmBuild = fs.readFileSync("scripts/build-wasm.sh", "utf8");
+const splitModelBuild = fs.readFileSync("scripts/build-campplus-split.sh", "utf8");
 const sherpaWasmBuild = fs.readFileSync("scripts/build-sherpa-onnx-wasm.sh", "utf8");
 const wasmCmake = fs.readFileSync("wasm/CMakeLists.txt", "utf8");
 
@@ -28,7 +29,32 @@ assert.match(deleteCase, /await persistVoiceprints\(\)/);
 
 // WASM hot path must use the same segment-level finalization unit as the optimized library path.
 assert.match(worker, /asr_unit=segment/);
-assert.match(worker, /parallel_workers=1/); // pthreads are deliberately unavailable in this Pages build.
+assert.match(wasmCmake, /SHERPA_EMBED_ASR_WITH_TRUNK ON/);
+assert.match(worker, /diarization_embed_backend=trunk/);
+assert.match(worker, /diarization_embed_trunk_share=1/);
+assert.match(worker, /diarization_asr_parallel=1/);
+assert.match(worker, /turn_commit_interval_sec=0\.5/);
+assert.match(worker, /parallel_workers=1/); // Browser WASM runtime is explicitly single-threaded.
+assert.ok(app.includes("campplus_split/campplus_trunk.onnx"));
+assert.ok(app.includes("campplus_split/campplus_head.onnx"));
+assert.ok(app.includes('path:"campplus_split/campplus_trunk.onnx",optional:true'));
+assert.ok(worker.includes("item.optional === true"));
+assert.ok(worker.includes("embedding,trunk,head"));
+assert.ok(exportsCpp.includes('opt.embed_backend="trunk"'));
+assert.ok(exportsCpp.includes("opt.embed_trunk_share=true"));
+assert.match(exportsCpp, /all_models_loaded=g_speaker_batch->LoadModels/);
+assert.match(exportsCpp, /if \(!g_speaker_batch->EmbeddingLoaded\(\)\)/);
+assert.match(splitModelBuild, /EXPECTED_SHA256="f682b514c05d947ee3fa91cd6ec6c5c7543479a128373fa29b1faedccd21fd11"/);
+assert.match(splitModelBuild, /--check/);
+assert.match(splitModelBuild, /sha256sum -c SHA256SUMS/);
+
+assert.match(worker, /vnn-asr-model-cache-v2/);
+assert.match(exportsCpp, /parallel_workers=1/);
+assert.doesNotMatch(exportsCpp, /WASM_ASR_ENABLE_PTHREADS|parallel_workers=3/);
+assert.doesNotMatch(wasmCmake, /WASM_ASR_ENABLE_PTHREADS|-pthread|PTHREAD_POOL_SIZE/);
+assert.doesNotMatch(wasmBuild, /WASM_ASR_ENABLE_PTHREADS/);
+assert.doesNotMatch(sherpaWasmBuild, /WASM_ASR_ENABLE_PTHREADS|THREAD_FLAGS|-pthread|PROFILE_SUFFIX/);
+assert.match(wasmCmake, /Skip host distribution packaging for the WASM-only static adapter/);
 
 // SIMD128 must be enabled consistently for sherpa-onnx, the engine core and final module.
 assert.match(wasmBuild, /CMAKE_CXX_FLAGS_RELEASE=.*-msimd128/);

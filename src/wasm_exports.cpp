@@ -64,7 +64,7 @@ EMSCRIPTEN_KEEPALIVE int wasm_asr_create(const char* model_dir,const char* vad,
  AsrConfig c;asr_config_init_defaults(&c);c.model_dir=model_dir;c.vad_model_path=vad;
  c.tokens_path=tokens;c.encoder_path=encoder;c.decoder_path=decoder;c.joiner_path=joiner;
  c.sample_rate=16000;c.num_threads_asr=1;c.enable_diarization=1;c.polish_level=ASR_POLISH_OFF;
- std::string o="parallel_workers=1;correction_suggest=0;seibunka=0;continuous_time=0;diarization_backend=native;voiceprint_policy=strict;voiceprint_pin_identified=1;voiceprint_link_unverified=1;voiceprint_create_store=1";
+ std::string o="parallel_workers=1;correction_suggest=0;seibunka=0;continuous_time=0;diarization_backend=native;diarization_asr_parallel=1;turn_commit_interval_sec=0.5;voiceprint_policy=strict;voiceprint_pin_identified=1;voiceprint_link_unverified=1;voiceprint_create_store=1";
  if(options&&*options){o+=";";o+=options;}
  g_engine=asr_engine_create_ex(&c,o.c_str());
  if(!g_engine||!asr_engine_is_ready(g_engine)){const char*e=EngineError();g_last_error=e?e:"ASR engine initialization failed";if(g_engine){asr_engine_destroy(g_engine);g_engine=nullptr;}return -1;}
@@ -78,25 +78,31 @@ EMSCRIPTEN_KEEPALIVE const char* wasm_asr_last_error(void){
   return g_engine ? EngineError() : "";
 }
 EMSCRIPTEN_KEEPALIVE const char* wasm_asr_speaker_batch_last_error(void){return g_last_error.c_str();}
-EMSCRIPTEN_KEEPALIVE int wasm_asr_speaker_batch_create(const char* embedding_model,int32_t expected_speakers) {
+EMSCRIPTEN_KEEPALIVE int wasm_asr_speaker_batch_create(const char* embedding_model,const char* trunk_model,const char* head_model,int32_t expected_speakers) {
   g_speaker_batch.reset();
   g_last_error.clear();
   if (!embedding_model || !*embedding_model) { g_last_error="speaker embedding model path is empty"; return -1; }
-  sherpa_embed_asr::DiarizationOptions opt;
-  opt.sample_rate=16000; opt.embedding_model=embedding_model;
-  // WASM ships the unsplit CAM++ ONNX model and sherpa-onnx extractor.
-  // The native trunk backend is intentionally disabled in this build.
-  opt.embed_backend="host";
+  sherpa_embed_asr::DiarizationOptions opt;  opt.sample_rate=16000; opt.embedding_model=embedding_model;
+  // Prefer the split CAM++ trunk/head path. Keep the unsplit model as the
+  // library's explicit fallback if either split asset cannot be loaded.
+  opt.embed_backend="trunk";
+  opt.trunk_model=trunk_model?trunk_model:"";
+  opt.head_model=head_model?head_model:"";
+  opt.embed_trunk_share=true;
   if(expected_speakers>0)opt.expected_speakers=expected_speakers;
   opt.segmentation_model.clear();
   opt.seg_overlap=false; opt.seg_aizuchi=false; opt.change_detection=false;
   g_speaker_batch=std::make_unique<sherpa_embed_asr::OnlineSpeakerClusterer>(opt);
   std::string warning;
-  if (!g_speaker_batch->LoadModels(&warning) || !g_speaker_batch->EmbeddingLoaded()) {
+  const bool all_models_loaded=g_speaker_batch->LoadModels(&warning);
+  // A missing split pair is recoverable: LoadModels() also attempts the
+  // unsplit sherpa-onnx extractor. Fail only when neither backend is ready.
+  if (!g_speaker_batch->EmbeddingLoaded()) {
     g_last_error=warning.empty()?"speaker embedding model unavailable":warning;
     g_speaker_batch.reset(); return -1;
   }
-  g_last_error.clear(); return 0;
+  g_last_error=(!all_models_loaded && !warning.empty())?warning:"";
+  return 0;
 }
 EMSCRIPTEN_KEEPALIVE const char* wasm_asr_speaker_batch_add(const float* samples,int32_t n,double t0) {
   g_last_error.clear();

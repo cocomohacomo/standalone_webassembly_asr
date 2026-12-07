@@ -36,14 +36,26 @@ string(REPLACE "if(UNIX AND NOT APPLE)" "if(UNIX AND NOT APPLE AND NOT EMSCRIPTE
   _engine_cmake "${_engine_cmake}")
 string(REPLACE "if(NOT WIN32)" "if(NOT WIN32 AND NOT EMSCRIPTEN)"
   _engine_cmake "${_engine_cmake}")
+string(REPLACE "install(TARGETS sherpa_embed_asr EXPORT sherpa_embed_asrTargets"
+  "if(NOT EMSCRIPTEN)\ninstall(TARGETS sherpa_embed_asr EXPORT sherpa_embed_asrTargets"
+  _engine_cmake "${_engine_cmake}")
+string(APPEND _engine_cmake "\nendif() # Skip host distribution packaging for the WASM-only static adapter\n")
 if(NOT _engine_cmake MATCHES "add_library\\(sherpa_embed_asr STATIC")
   message(FATAL_ERROR "Could not apply expected static-library adaptation; upstream CMake changed")
+endif()
+set(_expected_package_guard "if(NOT EMSCRIPTEN)\ninstall(TARGETS sherpa_embed_asr EXPORT sherpa_embed_asrTargets")
+string(FIND "${_engine_cmake}" "${_expected_package_guard}" _package_guard_pos)
+if(_package_guard_pos EQUAL -1)
+  message(FATAL_ERROR "Could not disable host package export for the WASM-only static adapter")
 endif()
 file(WRITE "${_engine_build_src}/CMakeLists.txt" "${_engine_cmake}")
 
 set(SHERPA_EMBED_ASR_BUILD_APPS OFF CACHE BOOL "" FORCE)
 set(SHERPA_EMBED_ASR_FETCH_SHERPA OFF CACHE BOOL "" FORCE)
-set(SHERPA_EMBED_ASR_WITH_TRUNK OFF CACHE BOOL "" FORCE)
+# Compile the upstream CAM++ trunk/head path. Runtime falls back to the
+# existing host extractor when split model files are not installed.
+set(SHERPA_EMBED_ASR_WITH_TRUNK ON CACHE BOOL "" FORCE)
+
 set(SHERPA_ONNX_ROOT "${SHERPA_ONNX_ROOT}" CACHE PATH "" FORCE)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 add_subdirectory("${_engine_build_src}" engine)
@@ -64,4 +76,16 @@ target_link_options(sherpa_embed_asr_wasm PRIVATE
   "-sEXPORT_NAME=createSherpaEmbedAsr"
   "-sEXPORTED_FUNCTIONS=['_malloc','_free','_wasm_asr_options_dump','_wasm_asr_create','_wasm_asr_push_pcm','_wasm_asr_flush','_wasm_asr_destroy','_wasm_asr_last_error','_wasm_asr_diarization_available','_wasm_asr_stats_json','_wasm_asr_speaker_batch_create','_wasm_asr_speaker_batch_add','_wasm_asr_speaker_batch_destroy','_wasm_asr_speaker_batch_last_error','_wasm_asr_voiceprint_available','_wasm_asr_speakers_json','_wasm_asr_voiceprint_profiles','_wasm_asr_voiceprint_suggest','_wasm_asr_enroll_speaker','_wasm_asr_rename_speaker','_wasm_asr_delete_voiceprint','_wasm_asr_label_speaker','_wasm_asr_reject_speaker','_wasm_asr_unlabel_speaker','_wasm_asr_merge_speakers','_wasm_asr_relabel','_wasm_asr_voiceprint_save']"
   "-sEXPORTED_RUNTIME_METHODS=['UTF8ToString','stringToNewUTF8','FS','HEAPF32']")
+# Validate the prerequisites in the parent scope. The upstream engine's
+# SHERPA_EMBED_ASR_HAS_TRUNK variable is directory-local and cannot be tested
+# from this application directory after add_subdirectory().
+find_library(WASM_ASR_ONNXRUNTIME_LIB
+  NAMES onnxruntime libonnxruntime
+  PATHS "${SHERPA_ONNX_ROOT}/lib"
+  NO_DEFAULT_PATH
+  NO_CMAKE_FIND_ROOT_PATH)
+if(NOT WASM_ASR_ONNXRUNTIME_LIB OR
+   NOT EXISTS "${_engine_build_src}/third_party/ort_c_api/include/onnxruntime_c_api.h")
+  message(FATAL_ERROR "CAM++ trunk requested but the pinned ONNX Runtime archive or vendored C API headers are missing")
+endif()
 set_target_properties(sherpa_embed_asr_wasm PROPERTIES SUFFIX ".js")
