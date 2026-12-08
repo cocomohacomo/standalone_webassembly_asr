@@ -113,11 +113,16 @@ async function runLibraryAudioFile(data) {
     }
     self.postMessage({ type: "engine-stats", stats: jsonFrom(runtime._wasm_asr_stats_json()) });
     const statsAfter = JSON.parse(jsonFrom(runtime._wasm_asr_stats_json()) || "{}");
-    const engineWallMs = Math.max(0, (Number(statsAfter.wall_sec_total) || 0) - (Number(statsBefore.wall_sec_total) || 0)) * 1000;
+    const deltaStat = key => Math.max(0, (Number(statsAfter[key]) || 0) - (Number(statsBefore[key]) || 0));
+    const engineWallMs = deltaStat("asr_wall_sec") * 1000;
+    const engineDiarizationMs = deltaStat("diarization_wall_sec") * 1000;
+    const enginePunctuationMs = deltaStat("punctuation_wall_sec") * 1000;
+    const engineAudioSec = deltaStat("audio_sec");
     self.postMessage({
       type: "audio-file-complete", requestId, format: metadata.format,
       duration: framesRead / sampleRate, framesRead, sampleRate, channels,
-      engineWallMs, processingMs: performance.now() - startedAt, submittedPcm
+      engineWallMs, engineDiarizationMs, enginePunctuationMs, engineAudioSec,
+      processingMs: performance.now() - startedAt, submittedPcm
     });
   } catch (error) {
     self.postMessage({ type: "audio-file-error", requestId, message: String(error?.message || error) });
