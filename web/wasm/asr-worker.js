@@ -48,6 +48,7 @@ async function runLibraryAudioFile(data) {
     }
     const totalFrames = Number(metadata.frames);
     const blockFrames = 4096;
+    const statsBefore = JSON.parse(jsonFrom(runtime._wasm_asr_stats_json()) || "{}");
     const reportProgress = (force) => {
       const duration = framesRead / sampleRate;
       if (!force && duration - lastProgressSec < 0.5) return;
@@ -110,10 +111,12 @@ async function runLibraryAudioFile(data) {
       self.postMessage({ type: "audio-file-enrollment", requestId, samples: captured }, [captured.buffer]);
     }
     self.postMessage({ type: "engine-stats", stats: jsonFrom(runtime._wasm_asr_stats_json()) });
+    const statsAfter = JSON.parse(jsonFrom(runtime._wasm_asr_stats_json()) || "{}");
+    const engineWallMs = Math.max(0, (Number(statsAfter.wall_sec_total) || 0) - (Number(statsBefore.wall_sec_total) || 0)) * 1000;
     self.postMessage({
       type: "audio-file-complete", requestId, format: metadata.format,
       duration: framesRead / sampleRate, framesRead, sampleRate, channels,
-      processingMs: performance.now() - startedAt
+      engineWallMs, processingMs: performance.now() - startedAt
     });
   } catch (error) {
     self.postMessage({ type: "audio-file-error", requestId, message: String(error?.message || error) });
@@ -308,7 +311,8 @@ self.onmessage = async ({ data }) => {
         break;
       }
       case "audio-file": {
-        await runLibraryAudioFile(data);
+        try { await runLibraryAudioFile(data); }
+        catch (error) { self.postMessage({ type: "audio-file-error", requestId: data.requestId, message: String(error?.message || error) }); }
         break;
       }
       case "audio-file-cancel": {
