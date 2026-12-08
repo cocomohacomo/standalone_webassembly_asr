@@ -28,7 +28,7 @@ async function runLibraryAudioFile(data) {
   const path = "/data/vnn-audio-input";
   let readerBuffer = 0;
   const startedAt = performance.now();
-  let framesRead = 0;
+  let framesRead = 0, lastProgressSec = 0;
   let enrollment = new Float32Array(16000 * 10);
   let enrollmentLength = 0;
   try {
@@ -48,6 +48,16 @@ async function runLibraryAudioFile(data) {
     }
     const totalFrames = Number(metadata.frames);
     const blockFrames = 4096;
+    const reportProgress = (force) => {
+      const duration = framesRead / sampleRate;
+      if (!force && duration - lastProgressSec < 0.5) return;
+      lastProgressSec = duration;
+      self.postMessage({
+        type: "audio-file-progress", requestId, framesRead,
+        totalFrames, sampleRate, format: metadata.format, duration,
+        percent: totalFrames > 0 ? Math.min(100, framesRead / totalFrames * 100) : null
+      });
+    };
     readerBuffer = runtime._malloc(blockFrames * channels * Float32Array.BYTES_PER_ELEMENT);
     if (!readerBuffer) throw new Error("Unable to allocate bounded audio-reader buffer");
     const resampler = self.VnnAudioResampler.createStreamingMonoResampler(sampleRate, channels);
@@ -82,14 +92,10 @@ async function runLibraryAudioFile(data) {
         return;
       }
       framesRead += count;
-      self.postMessage({
-        type: "audio-file-progress", requestId, framesRead,
-        totalFrames, sampleRate, format: metadata.format,
-        duration: framesRead / sampleRate,
-        percent: totalFrames > 0 ? Math.min(100, framesRead / totalFrames * 100) : null
-      });
+      reportProgress(false);
       await new Promise(resolve => setTimeout(resolve, 0));
     }
+    reportProgress(true);
     const tail = resampler.finish();
     if (tail.length) {
       if (!pushOutput(tail)) {
