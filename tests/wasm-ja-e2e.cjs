@@ -73,9 +73,9 @@ async function main() {
   let readerOpened = false;
   try {
     const metadataPtr = Module._wasm_asr_audio_reader_open(readerPathPtr);
+    readerOpened = true;
     const metadata = JSON.parse(Module.UTF8ToString(metadataPtr));
     if (!metadata.ok) throw new Error("WASM audio reader open failed: " + metadata.error);
-    readerOpened = true;
     if (metadata.channels !== 1 || metadata.sampleRate <= 0 || metadata.frames <= 0) {
       throw new Error("Unexpected WAV reader metadata: " + JSON.stringify(metadata));
     }
