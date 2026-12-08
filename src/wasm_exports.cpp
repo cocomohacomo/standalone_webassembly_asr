@@ -35,7 +35,29 @@ void OnAsrEvent(const AsrEvent* e, void*) {
     e->speaker_assignment, e->speaker_name, e->speaker_confidence,
     e->overlapped, e->turn_index, e->speaker_count, e->lost_head_sec);
 }
-std::string JsonEscape(const std::string& value) { std::string out; out.reserve(value.size()+8); for(unsigned char ch:value){ switch(ch){ case '"': out += "\\""; break; case '\\': out += "\\\"; break; case '\n': out += "\\n"; break; case '\r': out += "\\r"; break; case '\t': out += "\\t"; break; default: if(ch<0x20) { const char* hex="0123456789abcdef"; out += "\\u00"; out += hex[ch>>4]; out += hex[ch&15]; } else out += static_cast<char>(ch); } } return out; }
+std::string JsonEscape(const std::string& value) {
+  std::string out;
+  out.reserve(value.size() + 8);
+  for (unsigned char ch : value) {
+    switch (ch) {
+      case '"': out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\n': out += "\\n"; break;
+      case '\r': out += "\\r"; break;
+      case '\t': out += "\\t"; break;
+      default:
+        if (ch < 0x20) {
+          const char* hex = "0123456789abcdef";
+          out += "\\u00";
+          out += hex[ch >> 4];
+          out += hex[ch & 15];
+        } else {
+          out += static_cast<char>(ch);
+        }
+    }
+  }
+  return out;
+}
 const char* EngineError() { return g_engine ? asr_engine_last_error(g_engine) : nullptr; }
 int EngineResult(int rc,const char* fallback) {
   if(rc<0) { const char* e=EngineError(); g_last_error=(e&&*e)?e:fallback; }
