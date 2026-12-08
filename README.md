@@ -104,4 +104,4 @@ capture must be verified on each supported browser/OS path rather than assumed.
 
 ### Streaming audio decoding
 
-The application pins sherpa-embed-asr `0b1f308` and uses its block-based audio reader for supported audio formats. The Worker downmixes/resamples incrementally to 16 kHz, preserving the bounded PCM path and first-ten-second speaker enrollment buffer. Browser decoding remains the fallback for unsupported formats and the source for video audio.
+The application pins sherpa-embed-asr `0b1f308` and uses its block-based audio reader for supported audio files up to 64 MiB; larger files use the existing low-memory browser playback route. The Worker downmixes/resamples incrementally to 16 kHz, preserving the bounded PCM path and first-ten-second speaker enrollment buffer. Browser decoding remains the fallback for unsupported formats and the source for video audio.
