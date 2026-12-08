@@ -426,6 +426,8 @@ function workerMessage({data}){
  if(data.type==="log")return;
  if(data.type==="audio-ack"){activeFileJob?.recordAsr(Number(data.processingMs)||0);if(offlinePcmTransport.ack(data.sequence))return;workletNode?.port.postMessage({type:"ack",sequence:data.sequence});return;}
  if(data.type==="engine-stats"){try{if(activeFileJob)activeFileJob.metrics.engineStats=JSON.parse(data.stats||"{}")}catch(error){console.warn("ASR engine metrics parse failed",error)}return;}
+ if(data.type==="audio-file-progress"){const seconds=Math.floor(Number(data.duration)||0);const total=Number(data.totalFrames)>0?Math.ceil(Number(data.totalFrames)/Number(data.sampleRate)||0):null;status("音声をストリーミング認識中… "+seconds+"秒"+(total?" / "+total+"秒":""),true);return;}
+ if(data.type==="audio-file-enrollment"){const samples=data.samples instanceof Float32Array?data.samples:new Float32Array(data.samples||[]);enrollmentChunks=samples.length?[samples]:[];enrollmentSamples=samples.length;return;}
  if(data.type==="flushed"){if(pendingAsrFlush?.worker===asrWorker){const error=asrOperationError;asrOperationError=null;if(error)pendingAsrFlush.reject(error);else pendingAsrFlush.resolve()}return}
  if(data.type==="error"){const error=new Error(data.message||"ASR worker failed");const offline=data.sequence!==undefined&&offlinePcmTransport.reject(data.sequence,error);offlinePcmTransport.failAll(error);if(!offline&&data.sequence!==undefined){workletNode?.port.postMessage({type:"ack",sequence:data.sequence});try{activePcmMediaElement?.pause()}catch(pauseError){console.warn("Stopping failed PCM media source failed",pauseError)}if(recorder?.state==="recording")stopBtn.click()}asrOperationError=error;if(pendingAsrFlush?.worker===asrWorker)pendingAsrFlush.reject(error);status("ASRエラー: "+error.message);console.error(error);return}
  if(data.type==="options-effective"){try{const parsed=JSON.parse(data.options);console.info("ASR effective options",parsed);status("ASR設定を読み込みました")}catch(error){console.error("ASR option diagnostic parse failed",data.options,error);status("ASR設定の診断に失敗しました")}return;}
@@ -506,6 +508,35 @@ async function transcribeDecodedAudioBuffer(decoded){
   if(Math.floor(seconds)%10===0)status("音声を高速認識中… "+Math.floor(seconds)+"/"+Math.ceil(total/16000)+"秒",true);
  }
 }
+async function transcribeAudioBlobWithLibrary(blob,{signal}={}){
+ if(!asrReady||!asrWorker)throw new Error("ASR engine is not ready");
+ const worker=asrWorker,requestId=nextAudioBatchId++;
+ const buffer=await awaitWithAbort(blob.arrayBuffer(),signal);
+ if(signal?.aborted)throw signal.reason||Object.assign(new Error("File transcription was cancelled"),{name:"AbortError"});
+ return await new Promise((resolve,reject)=>{
+  let cancelTimer=0,settled=false;
+  const cleanup=()=>{clearTimeout(cancelTimer);worker.removeEventListener("message",listener);worker.removeEventListener("error",onError);signal?.removeEventListener("abort",onAbort)};
+  const finish=(error,value)=>{if(settled)return;settled=true;cleanup();error?reject(error):resolve(value)};
+  const listener=({data})=>{
+   if(data.requestId!==requestId)return;
+   if(data.type==="audio-file-complete"){activeFileJob?.recordAsr(Number(data.processingMs)||0);finish(null,data)}
+   else if(data.type==="audio-file-unsupported")finish(null,null);
+   else if(data.type==="audio-file-cancelled")finish(Object.assign(new Error("File transcription was cancelled"),{name:"AbortError"}));
+   else if(data.type==="audio-file-error")finish(new Error(data.message||"Audio file decoding failed"));
+  };
+  const onError=event=>finish(new Error(event.message||"ASR Worker failed while decoding audio"));
+  const onAbort=()=>{
+   try{worker.postMessage({type:"audio-file-cancel",requestId})}catch{}
+   cancelTimer=setTimeout(()=>finish(Object.assign(new Error("Audio decoder did not stop after cancellation"),{name:"AbortError"})),15000);
+  };
+  worker.addEventListener("message",listener);worker.addEventListener("error",onError);
+  signal?.addEventListener("abort",onAbort,{once:true});
+  if(signal?.aborted){onAbort();return}
+  try{worker.postMessage({type:"audio-file",requestId,buffer,name:String(blob.name||"audio-input")},[buffer])}
+  catch(error){finish(error)}
+ });
+}
+
 async function getMediaDuration(media){
  try{
   if(media.readyState<1)await new Promise((resolve,reject)=>{
@@ -839,10 +870,24 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
    let decodedAudio=null;
    const preview=$("#fileAudioPreview"),previewDuration=await getMediaDuration(preview);if(previewDuration!==null)job.setMediaDuration(previewDuration);
    job.assertActive();
-   // Unknown duration is not safe to decode wholesale on a constrained phone.
+   // The updated library can decode supported audio formats incrementally,
+   // keeping decoded PCM bounded instead of materializing the whole recording.
    const estimatedDecodedBytes=previewDuration===null?Infinity:previewDuration*16000*4*8;
-   if(audioBlob.size>64*1024*1024||estimatedDecodedBytes>160*1024*1024){
-    status("長時間音声のため低メモリ高速再生モードで解析します…",true);
+   let streamedAudio=null;
+   if(audioBlob.size<=256*1024*1024){
+    try{
+     const decodeStartedAt=performance.now();
+     streamedAudio=await transcribeAudioBlobWithLibrary(audioBlob,{signal:job.signal});
+     if(streamedAudio){job.recordStage("decodeMs",performance.now()-decodeStartedAt);job.setMediaDuration(streamedAudio.duration);job.setMemoryEstimate(audioBlob.size);job.sampleMemory()}
+    }catch(decodeError){
+     if(job.signal.aborted||decodeError?.name==="AbortError")throw decodeError;
+     throw decodeError;
+    }
+   }
+   if(streamedAudio){
+    status("音声ファイルのストリーミング認識が完了しました ("+streamedAudio.format+")");
+   }else if(audioBlob.size>64*1024*1024||estimatedDecodedBytes>160*1024*1024){
+    status("長時間または非対応形式のため低メモリ高速再生モードで解析します…",true);
     await transcribeAudioByFastPlayback();job.assertActive();
    }else{
     try{const decodeStartedAt=performance.now();decodedAudio=await decodeAudioBlobAt16k(audioBlob,{signal:job.signal});job.recordStage("decodeMs",performance.now()-decodeStartedAt);job.setMediaDuration(decodedAudio.duration);job.setMemoryEstimate(decodedAudio.length*decodedAudio.numberOfChannels*Float32Array.BYTES_PER_ELEMENT);job.sampleMemory()}
