@@ -1,4 +1,5 @@
 // Dedicated Worker owns the WASM runtime, model filesystem and ASR engine.
+importScripts("../audio/audio-resampler.js");
 let runtime = null;
 let engineReady = false;
 let speakerBatchActive = false;
@@ -26,7 +27,6 @@ async function runLibraryAudioFile(data) {
   audioFileCancelRequested = false;
   const path = "/data/vnn-audio-input";
   let readerBuffer = 0;
-  let readerOpen = false;
   const startedAt = performance.now();
   let framesRead = 0;
   let enrollment = new Float32Array(16000 * 10);
@@ -50,40 +50,7 @@ async function runLibraryAudioFile(data) {
     const blockFrames = 4096;
     readerBuffer = runtime._malloc(blockFrames * channels * Float32Array.BYTES_PER_ELEMENT);
     if (!readerBuffer) throw new Error("Unable to allocate bounded audio-reader buffer");
-    let totalSourceFrames = 0, nextSourcePosition = 0, previousMono = null;
-    const resample = (interleaved, frameCount) => {
-      const mono = new Float32Array(frameCount);
-      for (let frame = 0; frame < frameCount; frame++) {
-        let sum = 0;
-        const base = frame * channels;
-        for (let channel = 0; channel < channels; channel++) sum += interleaved[base + channel];
-        mono[frame] = sum / channels;
-      }
-      let combined, baseFrame;
-      if (previousMono !== null) {
-        combined = new Float32Array(frameCount + 1);
-        combined[0] = previousMono;
-        combined.set(mono, 1);
-        baseFrame = totalSourceFrames - 1;
-      } else {
-        combined = mono;
-        baseFrame = 0;
-      }
-      totalSourceFrames += frameCount;
-      const capacity = Math.max(2, Math.ceil(frameCount * 16000 / sampleRate) + 2);
-      const output = new Float32Array(capacity);
-      let count = 0;
-      const step = sampleRate / 16000;
-      while (nextSourcePosition < totalSourceFrames - 1) {
-        const local = nextSourcePosition - baseFrame;
-        const left = Math.floor(local), fraction = local - left;
-        if (left < 0 || left + 1 >= combined.length) break;
-        output[count++] = combined[left] + (combined[left + 1] - combined[left]) * fraction;
-        nextSourcePosition += step;
-      }
-      previousMono = mono[mono.length - 1];
-      return output.subarray(0, count);
-    };
+    const resampler = self.VnnAudioResampler.createStreamingMonoResampler(sampleRate, channels);
     const pushOutput = (samples) => {
       for (let offset = 0; offset < samples.length; offset += AUDIO_SCRATCH_SAMPLES) {
         if (audioFileCancelRequested === requestId) return false;
@@ -109,7 +76,7 @@ async function runLibraryAudioFile(data) {
         break;
       }
       const interleaved = runtime.HEAPF32.subarray(readerBuffer >>> 2, (readerBuffer >>> 2) + count * channels);
-      const output = resample(interleaved, count);
+      const output = resampler.push(interleaved, count);
       if (!pushOutput(output)) {
         self.postMessage({ type: "audio-file-cancelled", requestId });
         return;
@@ -123,8 +90,9 @@ async function runLibraryAudioFile(data) {
       });
       await new Promise(resolve => setTimeout(resolve, 0));
     }
-    if (previousMono !== null && nextSourcePosition <= totalSourceFrames - 1 + 1e-7) {
-      if (!pushOutput(new Float32Array([previousMono]))) {
+    const tail = resampler.finish();
+    if (tail.length) {
+      if (!pushOutput(tail)) {
         self.postMessage({ type: "audio-file-cancelled", requestId });
         return;
       }
@@ -144,8 +112,7 @@ async function runLibraryAudioFile(data) {
   } catch (error) {
     self.postMessage({ type: "audio-file-error", requestId, message: String(error?.message || error) });
   } finally {
-    if (readerOpen) runtime._wasm_asr_audio_reader_close();
-    else runtime._wasm_asr_audio_reader_close();
+    runtime._wasm_asr_audio_reader_close();
     if (readerBuffer) runtime._free(readerBuffer);
     try { runtime.FS.unlink(path); } catch {}
     activeAudioFileRequestId = null;
