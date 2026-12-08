@@ -445,7 +445,7 @@ function workerMessage({data}){
  if(data.type==="ready"){asrReady=true;markModelSetupReady();asrWorker?.postMessage({type:"speaker-profiles"});status("日本語音声認識・話者識別の準備完了");return}
  if(data.type==="asr-event"){
   const event={...(data.event||{})};
-  if(event.type===2&&Number(event.lostHeadSec)>0){activeFileJob?.metrics||(activeFileJob.metrics={});activeFileJob.metrics.lostHeadSec=(Number(activeFileJob.metrics.lostHeadSec)||0)+Number(event.lostHeadSec)}
+  if(event.type===2&&Number(event.lostHeadSec)>0&&activeFileJob)activeFileJob.metrics.lostHeadSec=(Number(activeFileJob.metrics.lostHeadSec)||0)+Number(event.lostHeadSec)
   if(filePcmTimelineActive){
    if(Number.isFinite(Number(event.t0)))event.t0=mapFilePcmTime(event.t0);
    if(Number.isFinite(Number(event.t1)))event.t1=mapFilePcmTime(event.t1);
@@ -875,7 +875,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
    // keeping decoded PCM bounded instead of materializing the whole recording.
    const estimatedDecodedBytes=previewDuration===null?Infinity:previewDuration*16000*4*8;
    let streamedAudio=null;
-   if(audioBlob.size<=256*1024*1024){
+   if(audioBlob.size<=128*1024*1024){
     try{
      const decodeStartedAt=performance.now();
      streamedAudio=await transcribeAudioBlobWithLibrary(audioBlob,{signal:job.signal});
