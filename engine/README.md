@@ -19,3 +19,9 @@ The checkout is pinned to `82f6c2f75980610b9e415e1f8c4a0f1479c8749b`, which incl
 The existing engine is a native C/C++ CPU implementation. Fetching its source does **not** make it browser-compatible. The WebAssembly port must be implemented here as an application-owned build layer and adapter. Do not patch upstream sources in place; use wrapper sources, build scripts, and documented patch files under this repository if an unavoidable compatibility shim is needed.
 
 The Pages PWA remains a static shell until a validated browser WASM artifact and model are produced. No mock recognizer is substituted for real inference.
+
+
+## Pinned revision
+
+The application currently pins `cocomohacomo/sherpa-embed-asr` at `0b1f30869fc7872712bdebd8fb6010e79851a5d9`.
+The application consumes this source read-only; all WebAssembly-specific adapters live in this repository.
