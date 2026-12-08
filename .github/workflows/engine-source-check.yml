@@ -66,7 +66,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          expected="82f6c2f75980610b9e415e1f8c4a0f1479c8749b"
+          expected="0b1f30869fc7872712bdebd8fb6010e79851a5d9"
           actual="$(git -C vendor/sherpa-embed-asr rev-parse HEAD)"
           test "$actual" = "$expected"
           test "$(git -C vendor/sherpa-embed-asr rev-parse --is-inside-work-tree)" = "true"
