@@ -40,5 +40,11 @@ assert.ok(nativeRate.every(value => Math.abs(value - 0.125) < 1e-7));
 
 const lowRateInput = new Float32Array(1000).fill(0.2);
 const upsampled = collect(createStreamingMonoResampler(8000, 1), lowRateInput, 1, 127);
-assert.equal(upsampled.length, 1999, "8 kHz input should upsample on the source sample timeline");
+assert.equal(upsampled.length, 1998, "8 kHz input should upsample consistently across source intervals");
+const highTone = new Float32Array(48000);
+for (let i = 0; i < highTone.length; i++) highTone[i] = 0.5 * Math.sin(2 * Math.PI * 10000 * i / 48000);
+const antiAliased = collect(createStreamingMonoResampler(48000, 1), highTone, 1, 2048);
+let aliasSquare = 0;
+for (const value of antiAliased) aliasSquare += value * value;
+assert.ok(Math.sqrt(aliasSquare / antiAliased.length) < 0.01, "10 kHz energy must be rejected before 16 kHz downsampling");
 console.log("AUDIO_READER_RESAMPLER_SUCCESS");
