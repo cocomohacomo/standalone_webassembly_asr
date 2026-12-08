@@ -922,7 +922,7 @@ async function verifyTranscriptInsertionOrder(page) {
 async function verifyServiceWorkerShellRevision(page) {
   const state = await page.evaluate(async () => {
     const names = await caches.keys();
-    const current = await caches.open("voice-memo-shell-v42");
+    const current = await caches.open("voice-memo-shell-v43");
     const requests = await current.keys();
     const paths = requests.map(request => new URL(request.url).pathname);
     return {
@@ -932,12 +932,13 @@ async function verifyServiceWorkerShellRevision(page) {
       hasWorker: paths.some(path => path.endsWith("/web/wasm/asr-worker.js")),
       hasAudioSource: paths.some(path => path.endsWith("/web/audio/audio-source.js")),
       hasFilePipeline: paths.some(path => path.endsWith("/web/audio/file-pipeline.js")),
+      hasAudioResampler: paths.some(path => path.endsWith("/web/audio/audio-resampler.js")),
       pipelineRuntime: !!window.VnnFilePipeline?.PcmAckTransport
     };
   });
-  if (!state.controller || !state.names.includes("voice-memo-shell-v42") ||
-      state.names.includes("voice-memo-shell-v41") || !state.hasApp ||
-      !state.hasWorker || !state.hasAudioSource || !state.hasFilePipeline || !state.pipelineRuntime) {
+  if (!state.controller || !state.names.includes("voice-memo-shell-v43") ||
+      state.names.includes("voice-memo-shell-v42") || !state.hasApp ||
+      !state.hasWorker || !state.hasAudioSource || !state.hasFilePipeline || !state.hasAudioResampler || !state.pipelineRuntime) {
     throw new Error("SERVICE_WORKER_SHELL_E2E: stale or incomplete shell cache " + JSON.stringify(state));
   }
   console.log("SERVICE_WORKER_SHELL_E2E_SUCCESS " + JSON.stringify(state));
