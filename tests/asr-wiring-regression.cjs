@@ -33,6 +33,12 @@ assert.match(wasmCmake, /_wasm_asr_audio_reader_read/);
 assert.match(exportsCpp, /wasm_asr_audio_reader_open/);
 assert.match(exportsCpp, /asr_audio_reader_open/);
 assert.match(exportsCpp, /asr_audio_reader_read/);
+assert.match(exportsCpp, /e->lost_head_sec/);
+assert.match(exportsCpp, /lostHeadSec/);
+assert.match(app, /metrics\.lostHeadSec/);
+assert.match(worker, /importScripts\("\.\.\/audio\/audio-resampler\.js"\)/);
+assert.match(worker, /VnnAudioResampler\.createStreamingMonoResampler/);
+
 assert.match(worker, /runLibraryAudioFile/);
 assert.match(worker, /audio-file-progress/);
 assert.match(worker, /audio-file-cancel/);
