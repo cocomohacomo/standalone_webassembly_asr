@@ -94,7 +94,7 @@ end-to-end. Do not substitute mock output for real model inference.
 
 The pinned engine exposes `asr_audio_reader_open/read/status/close`. The WASM adapter
 exports a narrow wrapper and the dedicated Worker uses it for supported audio files.
-Decoded audio is downmixed and streamed through a stateful linear resampler into the
+Decoded audio is downmixed and streamed through a windowed-sinc FIR downsampler and linear upsampler into the
 16 kHz ASR input buffer. PCM memory is bounded to one decoder block plus the reusable
 ASR scratch buffer; the first ten seconds are retained for speaker enrollment.
 
