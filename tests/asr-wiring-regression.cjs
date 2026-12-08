@@ -38,6 +38,9 @@ assert.match(exportsCpp, /lostHeadSec/);
 assert.match(app, /metrics\.lostHeadSec/);
 assert.match(worker, /importScripts\("\.\.\/audio\/audio-resampler\.js"\)/);
 assert.match(worker, /VnnAudioResampler\.createStreamingMonoResampler/);
+assert.match(worker, /asr_wall_sec/);
+assert.match(worker, /diarization_wall_sec/);
+assert.match(worker, /punctuation_wall_sec/);
 
 assert.match(worker, /runLibraryAudioFile/);
 assert.match(worker, /audio-file-progress/);
