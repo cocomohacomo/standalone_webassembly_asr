@@ -106,7 +106,7 @@ async function runLibraryAudioFile(data) {
     self.postMessage({ type: "engine-stats", stats: jsonFrom(runtime._wasm_asr_stats_json()) });
     self.postMessage({
       type: "audio-file-complete", requestId, format: metadata.format,
-      duration: framesRead / sampleRate, framesRead, sampleRate,
+      duration: framesRead / sampleRate, framesRead, sampleRate, channels,
       processingMs: performance.now() - startedAt
     });
   } catch (error) {
