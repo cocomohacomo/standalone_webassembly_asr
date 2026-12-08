@@ -876,11 +876,11 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
    // keeping decoded PCM bounded instead of materializing the whole recording.
    const estimatedDecodedBytes=previewDuration===null?Infinity:previewDuration*16000*4*8;
    let streamedAudio=null;
-   if(audioBlob.size<=128*1024*1024){
+   if(audioBlob.size<=64*1024*1024){
     try{
      const decodeStartedAt=performance.now();
      streamedAudio=await transcribeAudioBlobWithLibrary(audioBlob,{signal:job.signal});job.assertActive();
-     if(streamedAudio){job.recordStage("libraryFileMs",performance.now()-decodeStartedAt);job.setMediaDuration(streamedAudio.duration);job.setMemoryEstimate(audioBlob.size*2+4096*Number(streamedAudio.channels||1)*4+16000*10*4+262144);job.sampleMemory()}
+     if(streamedAudio){job.recordStage("libraryFileMs",performance.now()-decodeStartedAt);job.setMediaDuration(streamedAudio.duration);job.setMemoryEstimate(audioBlob.size*3+4096*Number(streamedAudio.channels||1)*4+16000*10*4+262144);job.sampleMemory()}
     }catch(decodeError){
      if(job.signal.aborted||decodeError?.name==="AbortError")throw decodeError;
      throw decodeError;
