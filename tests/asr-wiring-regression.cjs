@@ -28,6 +28,16 @@ assert.match(renameCase, /await persistVoiceprints\(\)/);
 assert.match(deleteCase, /await persistVoiceprints\(\)/);
 
 // WASM hot path must use the same segment-level finalization unit as the optimized library path.
+assert.match(wasmCmake, /_wasm_asr_audio_reader_open/);
+assert.match(wasmCmake, /_wasm_asr_audio_reader_read/);
+assert.match(exportsCpp, /wasm_asr_audio_reader_open/);
+assert.match(exportsCpp, /asr_audio_reader_open/);
+assert.match(exportsCpp, /asr_audio_reader_read/);
+assert.match(worker, /runLibraryAudioFile/);
+assert.match(worker, /audio-file-progress/);
+assert.match(worker, /audio-file-cancel/);
+assert.match(app, /transcribeAudioBlobWithLibrary/);
+assert.match(app, /audio-file-enrollment/);
 assert.match(worker, /asr_unit=segment/);
 assert.match(wasmCmake, /SHERPA_EMBED_ASR_WITH_TRUNK ON/);
 assert.match(worker, /diarization_embed_backend=trunk/);
