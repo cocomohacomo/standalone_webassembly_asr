@@ -41,7 +41,7 @@
       if (!Number.isInteger(frames) || frames < 0 || interleaved.length < frames * channelCount) {
         throw new RangeError("invalid interleaved PCM block");
       }
-      const capacity = Math.max(2, Math.ceil(frames / Math.min(1, ratio)) + 2);
+      const capacity = Math.max(2, Math.ceil(frames / ratio) + 2);
       const output = new Float32Array(capacity);
       let written = 0;
       for (let frame = 0; frame < frames; frame++) {
