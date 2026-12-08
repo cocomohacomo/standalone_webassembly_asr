@@ -520,7 +520,7 @@ async function transcribeAudioBlobWithLibrary(blob,{signal}={}){
   const finish=(error,value)=>{if(settled)return;settled=true;cleanup();error?reject(error):resolve(value)};
   const listener=({data})=>{
    if(data.requestId!==requestId)return;
-   if(data.type==="audio-file-complete"){if(activeFileJob){activeFileJob.recordAsr(Number(data.engineWallMs)||0);activeFileJob.metrics.libraryWorkerMs=Number(data.processingMs)||0;activeFileJob.metrics.audioReaderFormat=String(data.format||"");activeFileJob.metrics.audioSourceSampleRate=Number(data.sampleRate)||0;activeFileJob.metrics.audioSourceChannels=Number(data.channels)||0}finish(null,data)}
+   if(data.type==="audio-file-complete"){if(activeFileJob){activeFileJob.recordAsr(Number(data.engineWallMs)||0);activeFileJob.metrics.libraryWorkerMs=Number(data.processingMs)||0;activeFileJob.metrics.libraryDiarizationMs=Number(data.engineDiarizationMs)||0;activeFileJob.metrics.libraryPunctuationMs=Number(data.enginePunctuationMs)||0;activeFileJob.metrics.libraryAudioSec=Number(data.engineAudioSec)||0;activeFileJob.metrics.audioReaderFormat=String(data.format||"");activeFileJob.metrics.audioSourceSampleRate=Number(data.sampleRate)||0;activeFileJob.metrics.audioSourceChannels=Number(data.channels)||0}finish(null,data)}
    else if(data.type==="audio-file-unsupported")finish(null,null);
    else if(data.type==="audio-file-cancelled")finish(Object.assign(new Error("File transcription was cancelled"),{name:"AbortError"}));
    else if(data.type==="audio-file-error")finish(new Error(data.message||"Audio file decoding failed"));
