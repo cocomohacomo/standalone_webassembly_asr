@@ -28,7 +28,7 @@ async function runLibraryAudioFile(data) {
   const path = "/data/vnn-audio-input";
   let readerBuffer = 0;
   const startedAt = performance.now();
-  let framesRead = 0, lastProgressSec = 0;
+  let framesRead = 0, lastProgressSec = 0, submittedPcm = 0;
   let enrollment = new Float32Array(16000 * 10);
   let enrollmentLength = 0;
   try {
@@ -55,7 +55,7 @@ async function runLibraryAudioFile(data) {
       lastProgressSec = duration;
       self.postMessage({
         type: "audio-file-progress", requestId, framesRead,
-        totalFrames, sampleRate, format: metadata.format, duration,
+        totalFrames, sampleRate, format: metadata.format, duration, submittedPcm,
         percent: totalFrames > 0 ? Math.min(100, framesRead / totalFrames * 100) : null
       });
     };
@@ -69,6 +69,7 @@ async function runLibraryAudioFile(data) {
         runtime.HEAPF32.set(block, audioScratchPtr >>> 2);
         const rc = runtime._wasm_asr_push_pcm(audioScratchPtr, block.length);
         if (rc !== 0) throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
+        submittedPcm++;
         const keep = Math.min(block.length, enrollment.length - enrollmentLength);
         if (keep > 0) { enrollment.set(block.subarray(0, keep), enrollmentLength); enrollmentLength += keep; }
       }
@@ -116,7 +117,7 @@ async function runLibraryAudioFile(data) {
     self.postMessage({
       type: "audio-file-complete", requestId, format: metadata.format,
       duration: framesRead / sampleRate, framesRead, sampleRate, channels,
-      engineWallMs, processingMs: performance.now() - startedAt
+      engineWallMs, processingMs: performance.now() - startedAt, submittedPcm
     });
   } catch (error) {
     self.postMessage({ type: "audio-file-error", requestId, message: String(error?.message || error) });
