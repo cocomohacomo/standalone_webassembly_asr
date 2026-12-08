@@ -445,6 +445,7 @@ function workerMessage({data}){
  if(data.type==="ready"){asrReady=true;markModelSetupReady();asrWorker?.postMessage({type:"speaker-profiles"});status("日本語音声認識・話者識別の準備完了");return}
  if(data.type==="asr-event"){
   const event={...(data.event||{})};
+  if(event.type===2&&Number(event.lostHeadSec)>0){activeFileJob?.metrics||(activeFileJob.metrics={});activeFileJob.metrics.lostHeadSec=(Number(activeFileJob.metrics.lostHeadSec)||0)+Number(event.lostHeadSec)}
   if(filePcmTimelineActive){
    if(Number.isFinite(Number(event.t0)))event.t0=mapFilePcmTime(event.t0);
    if(Number.isFinite(Number(event.t1)))event.t1=mapFilePcmTime(event.t1);
@@ -878,7 +879,7 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
     try{
      const decodeStartedAt=performance.now();
      streamedAudio=await transcribeAudioBlobWithLibrary(audioBlob,{signal:job.signal});
-     if(streamedAudio){job.recordStage("decodeMs",performance.now()-decodeStartedAt);job.setMediaDuration(streamedAudio.duration);job.setMemoryEstimate(audioBlob.size);job.sampleMemory()}
+     if(streamedAudio){job.recordStage("decodeMs",performance.now()-decodeStartedAt);job.setMediaDuration(streamedAudio.duration);job.setMemoryEstimate(audioBlob.size*2+4096*Number(streamedAudio.channels||1)*4+16000*10*4);job.sampleMemory()}
     }catch(decodeError){
      if(job.signal.aborted||decodeError?.name==="AbortError")throw decodeError;
      throw decodeError;
