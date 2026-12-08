@@ -2,6 +2,8 @@
 let runtime = null;
 let engineReady = false;
 let speakerBatchActive = false;
+let activeAudioFileRequestId = null;
+let audioFileCancelRequested = false;
 let audioScratchPtr = 0;
 const AUDIO_SCRATCH_SAMPLES = 16000;
 const VOICEPRINT_DB = "vnn-voiceprints", VOICEPRINT_STORE = "profiles";
@@ -11,6 +13,145 @@ async function saveVoiceprintPack(bytes){const db=await openVoiceprintDb();await
 function cstr(value){return runtime.stringToNewUTF8(String(value??""))}
 function jsonFrom(ptr){return ptr?runtime.UTF8ToString(ptr):"[]"}
 async function persistVoiceprints(){const path=cstr("/data/voiceprints.oed");const rc=runtime._wasm_asr_voiceprint_save(path);runtime._free(path);if(rc<0)throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));await saveVoiceprintPack(runtime.FS.readFile("/data/voiceprints.oed"));}
+
+async function runLibraryAudioFile(data) {
+  const requestId = data.requestId;
+  if (!engineReady || !runtime) throw new Error("ASR engine is not initialized");
+  if (activeAudioFileRequestId !== null) throw new Error("Another audio file is already being decoded");
+  if (!(data.buffer instanceof ArrayBuffer) || data.buffer.byteLength === 0) {
+    self.postMessage({ type: "audio-file-unsupported", requestId, reason: "empty-or-invalid-file" });
+    return;
+  }
+  activeAudioFileRequestId = requestId;
+  audioFileCancelRequested = false;
+  const path = "/data/vnn-audio-input";
+  let readerBuffer = 0;
+  let readerOpen = false;
+  const startedAt = performance.now();
+  let framesRead = 0;
+  let enrollment = new Float32Array(16000 * 10);
+  let enrollmentLength = 0;
+  try {
+    runtime.FS.writeFile(path, new Uint8Array(data.buffer));
+    const pathPtr = cstr(path);
+    let metadata;
+    try { metadata = JSON.parse(jsonFrom(runtime._wasm_asr_audio_reader_open(pathPtr))); }
+    finally { runtime._free(pathPtr); }
+    if (!metadata?.ok) {
+      self.postMessage({ type: "audio-file-unsupported", requestId, reason: metadata?.error || "decoder-unavailable", code: metadata?.code });
+      return;
+    }
+    const channels = Number(metadata.channels), sampleRate = Number(metadata.sampleRate);
+    if (!Number.isInteger(channels) || channels < 1 || channels > 64 ||
+        !Number.isFinite(sampleRate) || sampleRate < 1000 || sampleRate > 768000) {
+      throw new Error("Audio reader returned invalid channel/sample-rate metadata");
+    }
+    const totalFrames = Number(metadata.frames);
+    const blockFrames = 4096;
+    readerBuffer = runtime._malloc(blockFrames * channels * Float32Array.BYTES_PER_ELEMENT);
+    if (!readerBuffer) throw new Error("Unable to allocate bounded audio-reader buffer");
+    let totalSourceFrames = 0, nextSourcePosition = 0, previousMono = null;
+    const resample = (interleaved, frameCount) => {
+      const mono = new Float32Array(frameCount);
+      for (let frame = 0; frame < frameCount; frame++) {
+        let sum = 0;
+        const base = frame * channels;
+        for (let channel = 0; channel < channels; channel++) sum += interleaved[base + channel];
+        mono[frame] = sum / channels;
+      }
+      let combined, baseFrame;
+      if (previousMono !== null) {
+        combined = new Float32Array(frameCount + 1);
+        combined[0] = previousMono;
+        combined.set(mono, 1);
+        baseFrame = totalSourceFrames - 1;
+      } else {
+        combined = mono;
+        baseFrame = 0;
+      }
+      totalSourceFrames += frameCount;
+      const capacity = Math.max(2, Math.ceil(frameCount * 16000 / sampleRate) + 2);
+      const output = new Float32Array(capacity);
+      let count = 0;
+      const step = sampleRate / 16000;
+      while (nextSourcePosition < totalSourceFrames - 1) {
+        const local = nextSourcePosition - baseFrame;
+        const left = Math.floor(local), fraction = local - left;
+        if (left < 0 || left + 1 >= combined.length) break;
+        output[count++] = combined[left] + (combined[left + 1] - combined[left]) * fraction;
+        nextSourcePosition += step;
+      }
+      previousMono = mono[mono.length - 1];
+      return output.subarray(0, count);
+    };
+    const pushOutput = (samples) => {
+      for (let offset = 0; offset < samples.length; offset += AUDIO_SCRATCH_SAMPLES) {
+        if (audioFileCancelRequested === requestId) return false;
+        const block = samples.subarray(offset, Math.min(samples.length, offset + AUDIO_SCRATCH_SAMPLES));
+        runtime.HEAPF32.set(block, audioScratchPtr >>> 2);
+        const rc = runtime._wasm_asr_push_pcm(audioScratchPtr, block.length);
+        if (rc !== 0) throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
+        const keep = Math.min(block.length, enrollment.length - enrollmentLength);
+        if (keep > 0) { enrollment.set(block.subarray(0, keep), enrollmentLength); enrollmentLength += keep; }
+      }
+      return true;
+    };
+    while (true) {
+      if (audioFileCancelRequested === requestId) {
+        self.postMessage({ type: "audio-file-cancelled", requestId });
+        return;
+      }
+      const count = runtime._wasm_asr_audio_reader_read(readerBuffer, blockFrames);
+      if (count < 0) throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()) || "Audio decode failed");
+      if (count === 0) {
+        const state = runtime._wasm_asr_audio_reader_status();
+        if (state !== 1) throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()) || "Audio file ended with a decode error");
+        break;
+      }
+      const interleaved = runtime.HEAPF32.subarray(readerBuffer >>> 2, (readerBuffer >>> 2) + count * channels);
+      const output = resample(interleaved, count);
+      if (!pushOutput(output)) {
+        self.postMessage({ type: "audio-file-cancelled", requestId });
+        return;
+      }
+      framesRead += count;
+      self.postMessage({
+        type: "audio-file-progress", requestId, framesRead,
+        totalFrames, sampleRate, format: metadata.format,
+        duration: framesRead / sampleRate,
+        percent: totalFrames > 0 ? Math.min(100, framesRead / totalFrames * 100) : null
+      });
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    if (previousMono !== null && nextSourcePosition <= totalSourceFrames - 1 + 1e-7) {
+      if (!pushOutput(new Float32Array([previousMono]))) {
+        self.postMessage({ type: "audio-file-cancelled", requestId });
+        return;
+      }
+    }
+    const flushRc = runtime._wasm_asr_flush();
+    if (flushRc !== 0) throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
+    if (enrollmentLength) {
+      const captured = enrollment.slice(0, enrollmentLength);
+      self.postMessage({ type: "audio-file-enrollment", requestId, samples: captured }, [captured.buffer]);
+    }
+    self.postMessage({ type: "engine-stats", stats: jsonFrom(runtime._wasm_asr_stats_json()) });
+    self.postMessage({
+      type: "audio-file-complete", requestId, format: metadata.format,
+      duration: framesRead / sampleRate, framesRead, sampleRate,
+      processingMs: performance.now() - startedAt
+    });
+  } catch (error) {
+    self.postMessage({ type: "audio-file-error", requestId, message: String(error?.message || error) });
+  } finally {
+    if (readerOpen) runtime._wasm_asr_audio_reader_close();
+    else runtime._wasm_asr_audio_reader_close();
+    if (readerBuffer) runtime._free(readerBuffer);
+    try { runtime.FS.unlink(path); } catch {}
+    activeAudioFileRequestId = null;
+    audioFileCancelRequested = false;
+  }
+}
 
 const MODEL_CACHE_NAME = "vnn-asr-model-cache-v2";
 const MODEL_CACHE_VERSION = "v2";
@@ -191,6 +332,14 @@ self.onmessage = async ({ data }) => {
         self.postMessage({ type: "speaker-capabilities", diarization: diarizationAvailable, voiceprint: voiceprintAvailable });
         self.postMessage({ type: "speaker-profiles", profiles: jsonFrom(runtime._wasm_asr_voiceprint_profiles()) });
         self.postMessage({ type: "ready", modelDir });
+        break;
+      }
+      case "audio-file": {
+        await runLibraryAudioFile(data);
+        break;
+      }
+      case "audio-file-cancel": {
+        if (activeAudioFileRequestId === data.requestId) audioFileCancelRequested = data.requestId;
         break;
       }
       case "audio": {
