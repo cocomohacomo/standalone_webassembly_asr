@@ -10,7 +10,7 @@ EM_JS(void, wasm_emit_asr_event,
       (int type, const char* text, const char* speaker, double t0, double t1,
        const char* other, const char* status, const char* assignment,
        const char* name, double confidence, int overlapped, int turn_index,
-       int speaker_count), {
+       int speaker_count, double lost_head_sec), {
   if (Module.onAsrEvent) Module.onAsrEvent({
     type, text: text ? UTF8ToString(text) : "",
     speaker: speaker ? UTF8ToString(speaker) : "", t0, t1,
@@ -19,7 +19,7 @@ EM_JS(void, wasm_emit_asr_event,
     speakerAssignment: assignment ? UTF8ToString(assignment) : "",
     speakerName: name ? UTF8ToString(name) : "",
     speakerConfidence: confidence, overlapped: !!overlapped,
-    turnIndex: turn_index, speakerCount: speaker_count
+    turnIndex: turn_index, speakerCount: speaker_count, lostHeadSec: lost_head_sec
   });
 });
 
@@ -33,7 +33,7 @@ void OnAsrEvent(const AsrEvent* e, void*) {
   wasm_emit_asr_event(static_cast<int>(e->type), e->text, e->spk_id,
     e->t0_sec, e->t1_sec, e->other_spk_id, e->speaker_status,
     e->speaker_assignment, e->speaker_name, e->speaker_confidence,
-    e->overlapped, e->turn_index, e->speaker_count);
+    e->overlapped, e->turn_index, e->speaker_count, e->lost_head_sec);
 }
 std::string JsonEscape(const std::string& value) { std::string out; out.reserve(value.size()+8); for(unsigned char ch:value){ switch(ch){ case '"': out += "\\""; break; case '\\': out += "\\\"; break; case '\n': out += "\\n"; break; case '\r': out += "\\r"; break; case '\t': out += "\\t"; break; default: if(ch<0x20) { const char* hex="0123456789abcdef"; out += "\\u00"; out += hex[ch>>4]; out += hex[ch&15]; } else out += static_cast<char>(ch); } } return out; }
 const char* EngineError() { return g_engine ? asr_engine_last_error(g_engine) : nullptr; }
