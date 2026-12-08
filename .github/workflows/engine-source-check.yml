@@ -13,6 +13,8 @@ on:
       - "src/wasm_exports.cpp"
       - "web/wasm/**"
       - "web/audio/file-pipeline.js"
+      - "web/audio/audio-resampler.js"
+      - "tests/audio-reader-resampler.cjs"
       - "app.js"
       - "index.html"
       - "sw.js"
@@ -45,6 +47,8 @@ jobs:
           node --check web/wasm/asr-worker.js
           node --check web/audio/audio-source.js
           node --check web/audio/file-pipeline.js
+          node --check web/audio/audio-resampler.js
+          node tests/audio-reader-resampler.cjs
           node --check web/wasm/pcm-worklet.js
 
   checkout-engine:
