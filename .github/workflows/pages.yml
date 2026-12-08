@@ -207,6 +207,7 @@ jobs:
           assert '"./web/wasm/asr-worker.js"' in shell
           assert '"./web/audio/audio-source.js"' in shell
           assert '"./web/audio/file-pipeline.js"' in shell
+          assert '"./web/audio/audio-resampler.js"' in shell
           assert '"./web/wasm/pcm-worklet.js"' in shell
           assert '"./web/wasm/dist/sherpa_embed_asr_wasm.js"' in shell
           assert '"./web/wasm/dist/sherpa_embed_asr_wasm.wasm"' in shell
