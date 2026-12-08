@@ -516,7 +516,7 @@ async function transcribeAudioBlobWithLibrary(blob,{signal}={}){
  if(signal?.aborted)throw signal.reason||Object.assign(new Error("File transcription was cancelled"),{name:"AbortError"});
  return await new Promise((resolve,reject)=>{
   let cancelTimer=0,settled=false;
-  const cleanup=()=>{clearTimeout(cancelTimer);worker.removeEventListener("message",listener);worker.removeEventListener("error",onError);signal?.removeEventListener("abort",onAbort)};
+  const cleanup=()=>{clearTimeout(cancelTimer);worker.removeEventListener("message",listener);worker.removeEventListener("error",onError);worker.removeEventListener("messageerror",onMessageError);signal?.removeEventListener("abort",onAbort)};
   const finish=(error,value)=>{if(settled)return;settled=true;cleanup();error?reject(error):resolve(value)};
   const listener=({data})=>{
    if(data.requestId!==requestId)return;
@@ -526,11 +526,12 @@ async function transcribeAudioBlobWithLibrary(blob,{signal}={}){
    else if(data.type==="audio-file-error")finish(new Error(data.message||"Audio file decoding failed"));
   };
   const onError=event=>finish(new Error(event.message||"ASR Worker failed while decoding audio"));
+  const onMessageError=()=>finish(new Error("ASR Worker audio-reader message could not be deserialized"));
   const onAbort=()=>{
    try{worker.postMessage({type:"audio-file-cancel",requestId})}catch{}
    cancelTimer=setTimeout(()=>finish(Object.assign(new Error("Audio decoder did not stop after cancellation"),{name:"AbortError"})),15000);
   };
-  worker.addEventListener("message",listener);worker.addEventListener("error",onError);
+  worker.addEventListener("message",listener);worker.addEventListener("error",onError);worker.addEventListener("messageerror",onMessageError);
   signal?.addEventListener("abort",onAbort,{once:true});
   if(signal?.aborted){onAbort();return}
   try{worker.postMessage({type:"audio-file",requestId,buffer,name:String(blob.name||"audio-input")},[buffer])}
@@ -878,8 +879,8 @@ $("#fileTranscribeBtn").addEventListener("click",async()=>{
    if(audioBlob.size<=128*1024*1024){
     try{
      const decodeStartedAt=performance.now();
-     streamedAudio=await transcribeAudioBlobWithLibrary(audioBlob,{signal:job.signal});
-     if(streamedAudio){job.recordStage("libraryFileMs",performance.now()-decodeStartedAt);job.setMediaDuration(streamedAudio.duration);job.setMemoryEstimate(audioBlob.size*2+4096*Number(streamedAudio.channels||1)*4+16000*10*4);job.sampleMemory()}
+     streamedAudio=await transcribeAudioBlobWithLibrary(audioBlob,{signal:job.signal});job.assertActive();
+     if(streamedAudio){job.recordStage("libraryFileMs",performance.now()-decodeStartedAt);job.setMediaDuration(streamedAudio.duration);job.setMemoryEstimate(audioBlob.size*2+4096*Number(streamedAudio.channels||1)*4+16000*10*4+262144);job.sampleMemory()}
     }catch(decodeError){
      if(job.signal.aborted||decodeError?.name==="AbortError")throw decodeError;
      throw decodeError;
