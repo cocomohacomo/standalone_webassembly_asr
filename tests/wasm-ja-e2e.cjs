@@ -65,6 +65,42 @@ async function main() {
     printErr: (s) => process.stderr.write(s + "\n")
   });
 
+  const readerPath = "/data/audio-reader-e2e.wav";
+  Module.FS.mkdirTree("/data");
+  Module.FS.writeFile(readerPath, fs.readFileSync(fixture));
+  const readerPathPtr = Module.stringToNewUTF8(readerPath);
+  let readerBuffer = 0;
+  let readerOpened = false;
+  try {
+    const metadataPtr = Module._wasm_asr_audio_reader_open(readerPathPtr);
+    const metadata = JSON.parse(Module.UTF8ToString(metadataPtr));
+    if (!metadata.ok) throw new Error("WASM audio reader open failed: " + metadata.error);
+    readerOpened = true;
+    if (metadata.channels !== 1 || metadata.sampleRate <= 0 || metadata.frames <= 0) {
+      throw new Error("Unexpected WAV reader metadata: " + JSON.stringify(metadata));
+    }
+    readerBuffer = Module._malloc(4096 * metadata.channels * Float32Array.BYTES_PER_ELEMENT);
+    if (!readerBuffer) throw new Error("WASM audio reader buffer allocation failed");
+    let readerFrames = 0;
+    while (true) {
+      const count = Module._wasm_asr_audio_reader_read(readerBuffer, 4096);
+      if (count < 0) throw new Error("WASM audio reader failed: " + Module.UTF8ToString(Module._wasm_asr_last_error()));
+      if (count === 0) break;
+      readerFrames += count;
+    }
+    const readerState = Module._wasm_asr_audio_reader_status();
+    if (readerState !== 1 || readerFrames !== metadata.frames) {
+      throw new Error("WASM audio reader ended inconsistently: state=" + readerState +
+        " frames=" + readerFrames + "/" + metadata.frames);
+    }
+    console.log("WASM_AUDIO_READER_E2E_SUCCESS format=" + metadata.format + " frames=" + readerFrames);
+  } finally {
+    if (readerOpened) Module._wasm_asr_audio_reader_close();
+    if (readerBuffer) Module._free(readerBuffer);
+    Module._free(readerPathPtr);
+    try { Module.FS.unlink(readerPath); } catch {}
+  }
+
   const virtualModelDir = "/models/ja";
   Module.FS.mkdirTree(virtualModelDir);
   for (const name of [
