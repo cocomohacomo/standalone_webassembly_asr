@@ -88,3 +88,18 @@ created successfully (4,520,597 bytes).
 A Japanese model/audio fixture E2E test, browser microphone-to-transcript test,
 and offline first-load test remain required before claiming recognition works
 end-to-end. Do not substitute mock output for real model inference.
+
+
+## Incremental audio-file decoding
+
+The pinned engine exposes `asr_audio_reader_open/read/status/close`. The WASM adapter
+exports a narrow wrapper and the dedicated Worker uses it for supported audio files.
+Decoded audio is downmixed and streamed through a windowed-sinc FIR downsampler and linear upsampler into the
+16 kHz ASR input buffer. PCM memory is bounded to one decoder block plus the reusable
+ASR scratch buffer; the first ten seconds are retained for speaker enrollment. The app caps this direct-file path at 64 MiB compressed input to bound peak mobile memory; larger files retain the existing low-memory playback path.
+
+WAV, W64, RF64, AIFF, FLAC, MP3, Ogg Vorbis and CAF are handled by the bundled
+portable decoders when recognized by the library. Formats requiring the Windows OS
+decoder (M4A/AAC/WMA) and unsupported containers fall back to the browser media path.
+Video decoding remains browser-owned so source-media timestamps and the existing
+backpressure-controlled PCM transport remain intact.

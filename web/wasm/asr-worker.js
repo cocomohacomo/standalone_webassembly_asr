@@ -1,7 +1,10 @@
 // Dedicated Worker owns the WASM runtime, model filesystem and ASR engine.
+importScripts("../audio/audio-resampler.js");
 let runtime = null;
 let engineReady = false;
 let speakerBatchActive = false;
+let activeAudioFileRequestId = null;
+let audioFileCancelRequested = false;
 let audioScratchPtr = 0;
 const AUDIO_SCRATCH_SAMPLES = 16000;
 const VOICEPRINT_DB = "vnn-voiceprints", VOICEPRINT_STORE = "profiles";
@@ -11,6 +14,126 @@ async function saveVoiceprintPack(bytes){const db=await openVoiceprintDb();await
 function cstr(value){return runtime.stringToNewUTF8(String(value??""))}
 function jsonFrom(ptr){return ptr?runtime.UTF8ToString(ptr):"[]"}
 async function persistVoiceprints(){const path=cstr("/data/voiceprints.oed");const rc=runtime._wasm_asr_voiceprint_save(path);runtime._free(path);if(rc<0)throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));await saveVoiceprintPack(runtime.FS.readFile("/data/voiceprints.oed"));}
+
+async function runLibraryAudioFile(data) {
+  const requestId = data.requestId;
+  if (!engineReady || !runtime) throw new Error("ASR engine is not initialized");
+  if (activeAudioFileRequestId !== null) throw new Error("Another audio file is already being decoded");
+  if (!(data.buffer instanceof ArrayBuffer) || data.buffer.byteLength === 0) {
+    self.postMessage({ type: "audio-file-unsupported", requestId, reason: "empty-or-invalid-file" });
+    return;
+  }
+  activeAudioFileRequestId = requestId;
+  audioFileCancelRequested = false;
+  const path = "/data/vnn-audio-input";
+  let readerBuffer = 0;
+  const startedAt = performance.now();
+  let framesRead = 0, lastProgressSec = 0, submittedPcm = 0;
+  let enrollment = new Float32Array(16000 * 10);
+  let enrollmentLength = 0;
+  try {
+    runtime.FS.writeFile(path, new Uint8Array(data.buffer));
+    const pathPtr = cstr(path);
+    let metadata;
+    try { metadata = JSON.parse(jsonFrom(runtime._wasm_asr_audio_reader_open(pathPtr))); }
+    finally { runtime._free(pathPtr); }
+    if (!metadata?.ok) {
+      self.postMessage({ type: "audio-file-unsupported", requestId, reason: metadata?.error || "decoder-unavailable", code: metadata?.code });
+      return;
+    }
+    const channels = Number(metadata.channels), sampleRate = Number(metadata.sampleRate);
+    if (!Number.isInteger(channels) || channels < 1 || channels > 64 ||
+        !Number.isFinite(sampleRate) || sampleRate < 1000 || sampleRate > 768000) {
+      throw new Error("Audio reader returned invalid channel/sample-rate metadata");
+    }
+    const totalFrames = Number(metadata.frames);
+    const blockFrames = 4096;
+    const statsBefore = JSON.parse(jsonFrom(runtime._wasm_asr_stats_json()) || "{}");
+    const reportProgress = (force) => {
+      const duration = framesRead / sampleRate;
+      if (!force && duration - lastProgressSec < 0.5) return;
+      lastProgressSec = duration;
+      self.postMessage({
+        type: "audio-file-progress", requestId, framesRead,
+        totalFrames, sampleRate, format: metadata.format, duration, submittedPcm,
+        percent: totalFrames > 0 ? Math.min(100, framesRead / totalFrames * 100) : null
+      });
+    };
+    readerBuffer = runtime._malloc(blockFrames * channels * Float32Array.BYTES_PER_ELEMENT);
+    if (!readerBuffer) throw new Error("Unable to allocate bounded audio-reader buffer");
+    const resampler = self.VnnAudioResampler.createStreamingMonoResampler(sampleRate, channels);
+    const pushOutput = (samples) => {
+      for (let offset = 0; offset < samples.length; offset += AUDIO_SCRATCH_SAMPLES) {
+        if (audioFileCancelRequested === requestId) return false;
+        const block = samples.subarray(offset, Math.min(samples.length, offset + AUDIO_SCRATCH_SAMPLES));
+        runtime.HEAPF32.set(block, audioScratchPtr >>> 2);
+        const rc = runtime._wasm_asr_push_pcm(audioScratchPtr, block.length);
+        if (rc !== 0) throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
+        submittedPcm++;
+        const keep = Math.min(block.length, enrollment.length - enrollmentLength);
+        if (keep > 0) { enrollment.set(block.subarray(0, keep), enrollmentLength); enrollmentLength += keep; }
+      }
+      return true;
+    };
+    while (true) {
+      if (audioFileCancelRequested === requestId) {
+        self.postMessage({ type: "audio-file-cancelled", requestId });
+        return;
+      }
+      const count = runtime._wasm_asr_audio_reader_read(readerBuffer, blockFrames);
+      if (count < 0) throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()) || "Audio decode failed");
+      if (count === 0) {
+        const state = runtime._wasm_asr_audio_reader_status();
+        if (state !== 1) throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()) || "Audio file ended with a decode error");
+        break;
+      }
+      const interleaved = runtime.HEAPF32.subarray(readerBuffer >>> 2, (readerBuffer >>> 2) + count * channels);
+      const output = resampler.push(interleaved, count);
+      if (!pushOutput(output)) {
+        self.postMessage({ type: "audio-file-cancelled", requestId });
+        return;
+      }
+      framesRead += count;
+      reportProgress(false);
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    reportProgress(true);
+    const tail = resampler.finish();
+    if (tail.length) {
+      if (!pushOutput(tail)) {
+        self.postMessage({ type: "audio-file-cancelled", requestId });
+        return;
+      }
+    }
+    const flushRc = runtime._wasm_asr_flush();
+    if (flushRc !== 0) throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
+    if (enrollmentLength) {
+      const captured = enrollment.slice(0, enrollmentLength);
+      self.postMessage({ type: "audio-file-enrollment", requestId, samples: captured }, [captured.buffer]);
+    }
+    self.postMessage({ type: "engine-stats", stats: jsonFrom(runtime._wasm_asr_stats_json()) });
+    const statsAfter = JSON.parse(jsonFrom(runtime._wasm_asr_stats_json()) || "{}");
+    const deltaStat = key => Math.max(0, (Number(statsAfter[key]) || 0) - (Number(statsBefore[key]) || 0));
+    const engineWallMs = deltaStat("asr_wall_sec") * 1000;
+    const engineDiarizationMs = deltaStat("diarization_wall_sec") * 1000;
+    const enginePunctuationMs = deltaStat("punctuation_wall_sec") * 1000;
+    const engineAudioSec = deltaStat("audio_sec");
+    self.postMessage({
+      type: "audio-file-complete", requestId, format: metadata.format,
+      duration: framesRead / sampleRate, framesRead, sampleRate, channels,
+      engineWallMs, engineDiarizationMs, enginePunctuationMs, engineAudioSec,
+      processingMs: performance.now() - startedAt, submittedPcm
+    });
+  } catch (error) {
+    self.postMessage({ type: "audio-file-error", requestId, message: String(error?.message || error) });
+  } finally {
+    runtime._wasm_asr_audio_reader_close();
+    if (readerBuffer) runtime._free(readerBuffer);
+    try { runtime.FS.unlink(path); } catch {}
+    activeAudioFileRequestId = null;
+    audioFileCancelRequested = false;
+  }
+}
 
 const MODEL_CACHE_NAME = "vnn-asr-model-cache-v2";
 const MODEL_CACHE_VERSION = "v2";
@@ -191,6 +314,15 @@ self.onmessage = async ({ data }) => {
         self.postMessage({ type: "speaker-capabilities", diarization: diarizationAvailable, voiceprint: voiceprintAvailable });
         self.postMessage({ type: "speaker-profiles", profiles: jsonFrom(runtime._wasm_asr_voiceprint_profiles()) });
         self.postMessage({ type: "ready", modelDir });
+        break;
+      }
+      case "audio-file": {
+        try { await runLibraryAudioFile(data); }
+        catch (error) { self.postMessage({ type: "audio-file-error", requestId: data.requestId, message: String(error?.message || error) }); }
+        break;
+      }
+      case "audio-file-cancel": {
+        if (activeAudioFileRequestId === data.requestId) audioFileCancelRequested = data.requestId;
         break;
       }
       case "audio": {

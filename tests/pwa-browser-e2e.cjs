@@ -334,9 +334,15 @@ async function verifyFilePreviewAndTranscription(page) {
   const fileMetrics = await page.evaluate(() => window.__lastFileMetrics || null);
   if (!fileMetrics || fileMetrics.state !== "completed" ||
       !(fileMetrics.mediaDurationSeconds > 0) || !(fileMetrics.submittedPcm > 0) ||
-      !(fileMetrics.decodeMs > 0) || !(fileMetrics.asrMs > 0) ||
-      !(fileMetrics.maxQueue >= 1) || !Number.isFinite(fileMetrics.rtf)) {
+      !((fileMetrics.decodeMs > 0) || (fileMetrics.libraryFileMs > 0)) ||
+      !(fileMetrics.asrMs > 0) || !(fileMetrics.maxQueue >= 1) ||
+      !Number.isFinite(fileMetrics.rtf)) {
     throw new Error("AUDIO_FILE_METRICS_E2E: incomplete file pipeline metrics " + JSON.stringify(fileMetrics));
+  }
+  if (!(fileMetrics.libraryFileMs > 0) || !(fileMetrics.libraryWorkerMs > 0) ||
+      !fileMetrics.audioReaderFormat || !(fileMetrics.audioSourceSampleRate > 0) ||
+      !(fileMetrics.audioSourceChannels > 0)) {
+    throw new Error("AUDIO_READER_PATH_E2E: updated library AudioReader path was not confirmed " + JSON.stringify(fileMetrics));
   }
   console.log("AUDIO_FILE_METRICS_E2E_SUCCESS " + JSON.stringify(fileMetrics));
   await page.locator("#settingsBtn").click();
@@ -922,7 +928,7 @@ async function verifyTranscriptInsertionOrder(page) {
 async function verifyServiceWorkerShellRevision(page) {
   const state = await page.evaluate(async () => {
     const names = await caches.keys();
-    const current = await caches.open("voice-memo-shell-v42");
+    const current = await caches.open("voice-memo-shell-v43");
     const requests = await current.keys();
     const paths = requests.map(request => new URL(request.url).pathname);
     return {
@@ -932,12 +938,13 @@ async function verifyServiceWorkerShellRevision(page) {
       hasWorker: paths.some(path => path.endsWith("/web/wasm/asr-worker.js")),
       hasAudioSource: paths.some(path => path.endsWith("/web/audio/audio-source.js")),
       hasFilePipeline: paths.some(path => path.endsWith("/web/audio/file-pipeline.js")),
+      hasAudioResampler: paths.some(path => path.endsWith("/web/audio/audio-resampler.js")),
       pipelineRuntime: !!window.VnnFilePipeline?.PcmAckTransport
     };
   });
-  if (!state.controller || !state.names.includes("voice-memo-shell-v42") ||
-      state.names.includes("voice-memo-shell-v41") || !state.hasApp ||
-      !state.hasWorker || !state.hasAudioSource || !state.hasFilePipeline || !state.pipelineRuntime) {
+  if (!state.controller || !state.names.includes("voice-memo-shell-v43") ||
+      state.names.includes("voice-memo-shell-v42") || !state.hasApp ||
+      !state.hasWorker || !state.hasAudioSource || !state.hasFilePipeline || !state.hasAudioResampler || !state.pipelineRuntime) {
     throw new Error("SERVICE_WORKER_SHELL_E2E: stale or incomplete shell cache " + JSON.stringify(state));
   }
   console.log("SERVICE_WORKER_SHELL_E2E_SUCCESS " + JSON.stringify(state));

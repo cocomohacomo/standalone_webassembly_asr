@@ -60,7 +60,7 @@ The app shell and compiled WASM runtime are precached by the Service Worker. On 
 
 The application and ASR engine have separate license scopes. The embedded
 `sherpa-embed-asr` engine is MIT-licensed at pinned revision
-`82f6c2f75980610b9e415e1f8c4a0f1479c8749b`. Its bundled sherpa-onnx and ONNX
+`0b1f30869fc7872712bdebd8fb6010e79851a5d9`. Its bundled sherpa-onnx and ONNX
 Runtime dependencies retain their own Apache-2.0 / MIT terms and notices.
 The copied upstream notices and license texts are in [licenses/](licenses/).
 Model artifacts have separate terms documented in
@@ -100,3 +100,8 @@ manifest opt-in, and user profile. Some apps deliberately block capture.
 Setting the phone's speaker/media volume to zero is different from muting the
 source app: this implementation does not change either setting, and zero-volume
 capture must be verified on each supported browser/OS path rather than assumed.
+
+
+### Streaming audio decoding
+
+The application pins sherpa-embed-asr `0b1f308` and uses its block-based audio reader for supported audio files up to 64 MiB; larger files use the existing low-memory browser playback route. The Worker downmixes/resamples incrementally to 16 kHz, preserving the bounded PCM path and first-ten-second speaker enrollment buffer. Browser decoding remains the fallback for unsupported formats and the source for video audio.
