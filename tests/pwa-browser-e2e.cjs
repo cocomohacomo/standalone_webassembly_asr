@@ -334,9 +334,15 @@ async function verifyFilePreviewAndTranscription(page) {
   const fileMetrics = await page.evaluate(() => window.__lastFileMetrics || null);
   if (!fileMetrics || fileMetrics.state !== "completed" ||
       !(fileMetrics.mediaDurationSeconds > 0) || !(fileMetrics.submittedPcm > 0) ||
-      !(fileMetrics.decodeMs > 0) || !(fileMetrics.asrMs > 0) ||
-      !(fileMetrics.maxQueue >= 1) || !Number.isFinite(fileMetrics.rtf)) {
+      !((fileMetrics.decodeMs > 0) || (fileMetrics.libraryFileMs > 0)) ||
+      !(fileMetrics.asrMs > 0) || !(fileMetrics.maxQueue >= 1) ||
+      !Number.isFinite(fileMetrics.rtf)) {
     throw new Error("AUDIO_FILE_METRICS_E2E: incomplete file pipeline metrics " + JSON.stringify(fileMetrics));
+  }
+  if (!(fileMetrics.libraryFileMs > 0) || !(fileMetrics.libraryWorkerMs > 0) ||
+      !fileMetrics.audioReaderFormat || !(fileMetrics.audioSourceSampleRate > 0) ||
+      !(fileMetrics.audioSourceChannels > 0)) {
+    throw new Error("AUDIO_READER_PATH_E2E: updated library AudioReader path was not confirmed " + JSON.stringify(fileMetrics));
   }
   console.log("AUDIO_FILE_METRICS_E2E_SUCCESS " + JSON.stringify(fileMetrics));
   await page.locator("#settingsBtn").click();
