@@ -10,7 +10,7 @@ EM_JS(void, wasm_emit_asr_event,
       (int type, const char* text, const char* speaker, double t0, double t1,
        const char* other, const char* status, const char* assignment,
        const char* name, double confidence, int overlapped, int turn_index,
-       int speaker_count), {
+       int speaker_count, double lost_head_sec), {
   if (Module.onAsrEvent) Module.onAsrEvent({
     type, text: text ? UTF8ToString(text) : "",
     speaker: speaker ? UTF8ToString(speaker) : "", t0, t1,
@@ -19,12 +19,13 @@ EM_JS(void, wasm_emit_asr_event,
     speakerAssignment: assignment ? UTF8ToString(assignment) : "",
     speakerName: name ? UTF8ToString(name) : "",
     speakerConfidence: confidence, overlapped: !!overlapped,
-    turnIndex: turn_index, speakerCount: speaker_count
+    turnIndex: turn_index, speakerCount: speaker_count, lostHeadSec: lost_head_sec
   });
 });
 
 namespace {
 AsrEngine* g_engine = nullptr;
+AsrAudioReader* g_audio_reader = nullptr;
 std::unique_ptr<sherpa_embed_asr::OnlineSpeakerClusterer> g_speaker_batch;
 std::string g_last_error, g_options_dump, g_json;
 void OnAsrEvent(const AsrEvent* e, void*) {
@@ -32,9 +33,31 @@ void OnAsrEvent(const AsrEvent* e, void*) {
   wasm_emit_asr_event(static_cast<int>(e->type), e->text, e->spk_id,
     e->t0_sec, e->t1_sec, e->other_spk_id, e->speaker_status,
     e->speaker_assignment, e->speaker_name, e->speaker_confidence,
-    e->overlapped, e->turn_index, e->speaker_count);
+    e->overlapped, e->turn_index, e->speaker_count, e->lost_head_sec);
 }
-std::string JsonEscape(const std::string& value) { std::string out; out.reserve(value.size()+8); for(unsigned char ch:value){ switch(ch){ case '"': out += "\\\""; break; case '\\': out += "\\\\"; break; case '\n': out += "\\n"; break; case '\r': out += "\\r"; break; case '\t': out += "\\t"; break; default: if(ch<0x20) { const char* hex="0123456789abcdef"; out += "\\u00"; out += hex[ch>>4]; out += hex[ch&15]; } else out += static_cast<char>(ch); } } return out; }
+std::string JsonEscape(const std::string& value) {
+  std::string out;
+  out.reserve(value.size() + 8);
+  for (unsigned char ch : value) {
+    switch (ch) {
+      case '"': out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\n': out += "\\n"; break;
+      case '\r': out += "\\r"; break;
+      case '\t': out += "\\t"; break;
+      default:
+        if (ch < 0x20) {
+          const char* hex = "0123456789abcdef";
+          out += "\\u00";
+          out += hex[ch >> 4];
+          out += hex[ch & 15];
+        } else {
+          out += static_cast<char>(ch);
+        }
+    }
+  }
+  return out;
+}
 const char* EngineError() { return g_engine ? asr_engine_last_error(g_engine) : nullptr; }
 int EngineResult(int rc,const char* fallback) {
   if(rc<0) { const char* e=EngineError(); g_last_error=(e&&*e)?e:fallback; }
@@ -72,7 +95,7 @@ EMSCRIPTEN_KEEPALIVE int wasm_asr_create(const char* model_dir,const char* vad,
 }
 EMSCRIPTEN_KEEPALIVE int wasm_asr_push_pcm(const float*s,int32_t n){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}int rc=asr_engine_push_pcm(g_engine,s,n);if(rc!=0){const char*e=EngineError();g_last_error=(e&&*e)?e:"push_pcm failed";return rc;}g_last_error.clear();return 0;}
 EMSCRIPTEN_KEEPALIVE int wasm_asr_flush(void){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}int rc=asr_engine_flush(g_engine);if(rc!=0){const char*e=EngineError();g_last_error=(e&&*e)?e:"flush failed";return rc;}g_last_error.clear();return 0;}
-EMSCRIPTEN_KEEPALIVE void wasm_asr_destroy(void){if(g_engine){asr_engine_destroy(g_engine);g_engine=nullptr;}g_last_error.clear();}
+EMSCRIPTEN_KEEPALIVE void wasm_asr_destroy(void){if(g_audio_reader){asr_audio_reader_close(g_audio_reader);g_audio_reader=nullptr;}if(g_engine){asr_engine_destroy(g_engine);g_engine=nullptr;}g_last_error.clear();}
 EMSCRIPTEN_KEEPALIVE const char* wasm_asr_last_error(void){
   if (!g_last_error.empty()) return g_last_error.c_str();
   return g_engine ? EngineError() : "";
@@ -134,4 +157,50 @@ EMSCRIPTEN_KEEPALIVE int wasm_asr_unlabel_speaker(double t0,double t1){if(!g_eng
 EMSCRIPTEN_KEEPALIVE int wasm_asr_merge_speakers(const char*a,const char*b){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}return EngineResult(asr_engine_merge_speakers(g_engine,a,b),"speaker merge failed");}
 EMSCRIPTEN_KEEPALIVE int wasm_asr_relabel(void){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}return EngineResult(asr_engine_relabel(g_engine),"speaker relabel failed");}
 EMSCRIPTEN_KEEPALIVE int wasm_asr_voiceprint_save(const char*path){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}return EngineResult(asr_engine_voiceprint_save(g_engine,path),"voiceprint save failed");}
+EMSCRIPTEN_KEEPALIVE const char* wasm_asr_audio_reader_open(const char* path) {
+  if (g_audio_reader) { asr_audio_reader_close(g_audio_reader); g_audio_reader = nullptr; }
+  int32_t channels = 0, sample_rate = 0;
+  int64_t frames = -1;
+  char format[64] = {}, err[1024] = {};
+  const int rc = asr_audio_reader_open(path, &g_audio_reader, &channels, &sample_rate,
+                                       &frames, format, sizeof(format), err, sizeof(err));
+  if (rc < 0) {
+    g_last_error = err[0] ? err : "audio reader open failed";
+    g_json = "{\"ok\":false,\"code\":" + std::to_string(rc) +
+             ",\"error\":\"" + JsonEscape(g_last_error) + "\"}";
+  } else {
+    g_last_error.clear();
+    g_json = "{\"ok\":true,\"channels\":" + std::to_string(channels) +
+             ",\"sampleRate\":" + std::to_string(sample_rate) +
+             ",\"frames\":" + std::to_string(frames) +
+             ",\"format\":\"" + JsonEscape(format) + "\"}";
+  }
+  return g_json.c_str();
+}
+EMSCRIPTEN_KEEPALIVE int wasm_asr_audio_reader_read(float* samples, int32_t max_frames) {
+  if (!g_audio_reader || !samples || max_frames <= 0) {
+    g_last_error = "audio reader is not open or output buffer is invalid";
+    return -1;
+  }
+  int64_t got = 0;
+  char err[1024] = {};
+  const int rc = asr_audio_reader_read(g_audio_reader, samples, max_frames, &got, err, sizeof(err));
+  if (rc < 0) {
+    g_last_error = err[0] ? err : "audio reader read failed";
+    return rc;
+  }
+  g_last_error.clear();
+  return static_cast<int32_t>(got);
+}
+EMSCRIPTEN_KEEPALIVE int wasm_asr_audio_reader_status(void) {
+  if (!g_audio_reader) { g_last_error = "audio reader is not open"; return -1; }
+  int32_t state = -1;
+  const int rc = asr_audio_reader_status(g_audio_reader, &state, nullptr, nullptr);
+  if (rc < 0) { g_last_error = "audio reader status failed"; return rc; }
+  return state;
+}
+EMSCRIPTEN_KEEPALIVE void wasm_asr_audio_reader_close(void) {
+  if (g_audio_reader) { asr_audio_reader_close(g_audio_reader); g_audio_reader = nullptr; }
+}
+
 }

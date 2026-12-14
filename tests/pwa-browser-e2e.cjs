@@ -301,31 +301,12 @@ async function verifyFilePreviewAndTranscription(page) {
   if (selected.kind !== "音声" || selected.audioHidden || !selected.videoHidden || !selected.enabled) {
     throw new Error("FILE_PREVIEW_E2E: audio file selection did not restore audio preview " + JSON.stringify(selected));
   }
-  await page.evaluate(() => {
-    window.__decodeAudioDataCalls = 0;
-    window.__offlineDecodeAudioDataCalls = 0;
-    window.__baseAudioContextPrototype = Object.getPrototypeOf(OfflineAudioContext.prototype);
-    window.__originalBaseDecodeAudioData = window.__baseAudioContextPrototype.decodeAudioData;
-    if (typeof window.__originalBaseDecodeAudioData !== "function") {
-      throw new Error("BaseAudioContext.decodeAudioData is unavailable");
-    }
-    window.__baseAudioContextPrototype.decodeAudioData = function (...args) {
-      if (this instanceof OfflineAudioContext) window.__offlineDecodeAudioDataCalls++;
-      else if (this instanceof AudioContext) window.__decodeAudioDataCalls++;
-      return window.__originalBaseDecodeAudioData.apply(this, args);
-    };
-  });
+  // The pinned library now decodes supported audio files through its
+  // streaming AudioReader in the dedicated Worker. Browser OfflineAudioContext
+  // decoding is only a fallback, so assert the selected path through job metrics
+  // below rather than requiring the legacy browser decoder.
   await page.locator("#fileTranscribeBtn").click();
   await waitForTranscript(page, "AUDIO_FILE", previousText);
-  const decodeCalls = await page.evaluate(() => {
-    const calls = window.__decodeAudioDataCalls;
-    const offlineCalls = window.__offlineDecodeAudioDataCalls;
-    window.__baseAudioContextPrototype.decodeAudioData = window.__originalBaseDecodeAudioData;
-    return { realtime: calls, offline: offlineCalls };
-  });
-  if (decodeCalls.realtime !== 0 || decodeCalls.offline < 1) {
-    throw new Error("FILE_TRANSCRIPTION_E2E: audio file must use OfflineAudioContext decoding " + JSON.stringify(decodeCalls));
-  }
   await page.waitForFunction(() =>
     (document.querySelector("#statusText")?.textContent || "").includes("音声ファイルの文字起こしが完了しました"),
     undefined, { timeout: 240000 }
@@ -334,9 +315,15 @@ async function verifyFilePreviewAndTranscription(page) {
   const fileMetrics = await page.evaluate(() => window.__lastFileMetrics || null);
   if (!fileMetrics || fileMetrics.state !== "completed" ||
       !(fileMetrics.mediaDurationSeconds > 0) || !(fileMetrics.submittedPcm > 0) ||
-      !(fileMetrics.decodeMs > 0) || !(fileMetrics.asrMs > 0) ||
-      !(fileMetrics.maxQueue >= 1) || !Number.isFinite(fileMetrics.rtf)) {
+      !((fileMetrics.decodeMs > 0) || (fileMetrics.libraryFileMs > 0)) ||
+      !(fileMetrics.asrMs > 0) || !Number.isFinite(fileMetrics.maxQueue) ||
+      fileMetrics.maxQueue < 0 || !Number.isFinite(fileMetrics.rtf)) {
     throw new Error("AUDIO_FILE_METRICS_E2E: incomplete file pipeline metrics " + JSON.stringify(fileMetrics));
+  }
+  if (!(fileMetrics.libraryFileMs > 0) || !(fileMetrics.libraryWorkerMs > 0) ||
+      !fileMetrics.audioReaderFormat || !(fileMetrics.audioSourceSampleRate > 0) ||
+      !(fileMetrics.audioSourceChannels > 0)) {
+    throw new Error("AUDIO_READER_PATH_E2E: updated library AudioReader path was not confirmed " + JSON.stringify(fileMetrics));
   }
   console.log("AUDIO_FILE_METRICS_E2E_SUCCESS " + JSON.stringify(fileMetrics));
   await page.locator("#settingsBtn").click();
@@ -439,21 +426,33 @@ async function verifyFileCancellationRollback(page) {
       labelStart: 0, labelEnd: 0, speaker: "", speakerName: ""
     }];
     flushTranscriptPersistence();
-    const prototype = Object.getPrototypeOf(OfflineAudioContext.prototype);
-    window.__cancelDecodePrototype = prototype;
-    window.__cancelDecodeOriginal = prototype.decodeAudioData;
-    window.__cancelDecodeStarted = false;
-    prototype.decodeAudioData = function (...args) {
-      if (this instanceof OfflineAudioContext) {
-        window.__cancelDecodeStarted = true;
-        return new Promise(() => {});
+    // The current file path streams through the library AudioReader worker.
+    // Hold that request instead of intercepting the retired OfflineAudioContext decoder.
+    if (!asrWorker) throw new Error("FILE_CANCEL_CLEAR_E2E: ASR worker is not initialized");
+    const worker = asrWorker;
+    const originalPostMessage = worker.postMessage.bind(worker);
+    window.__cancelAudioFileStarted = false;
+    window.__cancelAudioFileRequestId = null;
+    window.__cancelAudioFileOriginalPostMessage = originalPostMessage;
+    worker.postMessage = (message, transfer) => {
+      if (message?.type === "audio-file") {
+        window.__cancelAudioFileStarted = true;
+        window.__cancelAudioFileRequestId = message.requestId;
+        return;
       }
-      return window.__cancelDecodeOriginal.apply(this, args);
+      if (message?.type === "audio-file-cancel" &&
+          message.requestId === window.__cancelAudioFileRequestId) {
+        queueMicrotask(() => worker.dispatchEvent(new MessageEvent("message", {
+          data: { type: "audio-file-cancelled", requestId: message.requestId }
+        })));
+        return;
+      }
+      return originalPostMessage(message, transfer);
     };
   });
   try {
     await page.locator("#fileTranscribeBtn").click();
-    await page.waitForFunction(() => window.__cancelDecodeStarted === true, undefined, { timeout: 30000 });
+    await page.waitForFunction(() => window.__cancelAudioFileStarted === true, undefined, { timeout: 30000 });
     await page.locator("#clearBtn").click();
     await page.waitForFunction(() => !activeFileJob && !fileTranscriptionRunning, undefined, { timeout: 30000 });
     const result = await page.evaluate(() => ({
@@ -475,8 +474,8 @@ async function verifyFileCancellationRollback(page) {
     console.log("FILE_CANCEL_CLEAR_E2E_SUCCESS " + JSON.stringify(result));
   } finally {
     await page.evaluate(() => {
-      if (window.__cancelDecodePrototype && window.__cancelDecodeOriginal) {
-        window.__cancelDecodePrototype.decodeAudioData = window.__cancelDecodeOriginal;
+      if (asrWorker && window.__cancelAudioFileOriginalPostMessage) {
+        asrWorker.postMessage = window.__cancelAudioFileOriginalPostMessage;
       }
     });
   }
@@ -922,7 +921,7 @@ async function verifyTranscriptInsertionOrder(page) {
 async function verifyServiceWorkerShellRevision(page) {
   const state = await page.evaluate(async () => {
     const names = await caches.keys();
-    const current = await caches.open("voice-memo-shell-v42");
+    const current = await caches.open("voice-memo-shell-v43");
     const requests = await current.keys();
     const paths = requests.map(request => new URL(request.url).pathname);
     return {
@@ -932,12 +931,13 @@ async function verifyServiceWorkerShellRevision(page) {
       hasWorker: paths.some(path => path.endsWith("/web/wasm/asr-worker.js")),
       hasAudioSource: paths.some(path => path.endsWith("/web/audio/audio-source.js")),
       hasFilePipeline: paths.some(path => path.endsWith("/web/audio/file-pipeline.js")),
+      hasAudioResampler: paths.some(path => path.endsWith("/web/audio/audio-resampler.js")),
       pipelineRuntime: !!window.VnnFilePipeline?.PcmAckTransport
     };
   });
-  if (!state.controller || !state.names.includes("voice-memo-shell-v42") ||
-      state.names.includes("voice-memo-shell-v41") || !state.hasApp ||
-      !state.hasWorker || !state.hasAudioSource || !state.hasFilePipeline || !state.pipelineRuntime) {
+  if (!state.controller || !state.names.includes("voice-memo-shell-v43") ||
+      state.names.includes("voice-memo-shell-v42") || !state.hasApp ||
+      !state.hasWorker || !state.hasAudioSource || !state.hasFilePipeline || !state.hasAudioResampler || !state.pipelineRuntime) {
     throw new Error("SERVICE_WORKER_SHELL_E2E: stale or incomplete shell cache " + JSON.stringify(state));
   }
   console.log("SERVICE_WORKER_SHELL_E2E_SUCCESS " + JSON.stringify(state));
