@@ -426,21 +426,33 @@ async function verifyFileCancellationRollback(page) {
       labelStart: 0, labelEnd: 0, speaker: "", speakerName: ""
     }];
     flushTranscriptPersistence();
-    const prototype = Object.getPrototypeOf(OfflineAudioContext.prototype);
-    window.__cancelDecodePrototype = prototype;
-    window.__cancelDecodeOriginal = prototype.decodeAudioData;
-    window.__cancelDecodeStarted = false;
-    prototype.decodeAudioData = function (...args) {
-      if (this instanceof OfflineAudioContext) {
-        window.__cancelDecodeStarted = true;
-        return new Promise(() => {});
+    // The current file path streams through the library AudioReader worker.
+    // Hold that request instead of intercepting the retired OfflineAudioContext decoder.
+    if (!asrWorker) throw new Error("FILE_CANCEL_CLEAR_E2E: ASR worker is not initialized");
+    const worker = asrWorker;
+    const originalPostMessage = worker.postMessage.bind(worker);
+    window.__cancelAudioFileStarted = false;
+    window.__cancelAudioFileRequestId = null;
+    window.__cancelAudioFileOriginalPostMessage = originalPostMessage;
+    worker.postMessage = (message, transfer) => {
+      if (message?.type === "audio-file") {
+        window.__cancelAudioFileStarted = true;
+        window.__cancelAudioFileRequestId = message.requestId;
+        return;
       }
-      return window.__cancelDecodeOriginal.apply(this, args);
+      if (message?.type === "audio-file-cancel" &&
+          message.requestId === window.__cancelAudioFileRequestId) {
+        queueMicrotask(() => worker.dispatchEvent(new MessageEvent("message", {
+          data: { type: "audio-file-cancelled", requestId: message.requestId }
+        })));
+        return;
+      }
+      return originalPostMessage(message, transfer);
     };
   });
   try {
     await page.locator("#fileTranscribeBtn").click();
-    await page.waitForFunction(() => window.__cancelDecodeStarted === true, undefined, { timeout: 30000 });
+    await page.waitForFunction(() => window.__cancelAudioFileStarted === true, undefined, { timeout: 30000 });
     await page.locator("#clearBtn").click();
     await page.waitForFunction(() => !activeFileJob && !fileTranscriptionRunning, undefined, { timeout: 30000 });
     const result = await page.evaluate(() => ({
@@ -462,8 +474,8 @@ async function verifyFileCancellationRollback(page) {
     console.log("FILE_CANCEL_CLEAR_E2E_SUCCESS " + JSON.stringify(result));
   } finally {
     await page.evaluate(() => {
-      if (window.__cancelDecodePrototype && window.__cancelDecodeOriginal) {
-        window.__cancelDecodePrototype.decodeAudioData = window.__cancelDecodeOriginal;
+      if (asrWorker && window.__cancelAudioFileOriginalPostMessage) {
+        asrWorker.postMessage = window.__cancelAudioFileOriginalPostMessage;
       }
     });
   }
