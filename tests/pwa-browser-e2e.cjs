@@ -301,31 +301,12 @@ async function verifyFilePreviewAndTranscription(page) {
   if (selected.kind !== "音声" || selected.audioHidden || !selected.videoHidden || !selected.enabled) {
     throw new Error("FILE_PREVIEW_E2E: audio file selection did not restore audio preview " + JSON.stringify(selected));
   }
-  await page.evaluate(() => {
-    window.__decodeAudioDataCalls = 0;
-    window.__offlineDecodeAudioDataCalls = 0;
-    window.__baseAudioContextPrototype = Object.getPrototypeOf(OfflineAudioContext.prototype);
-    window.__originalBaseDecodeAudioData = window.__baseAudioContextPrototype.decodeAudioData;
-    if (typeof window.__originalBaseDecodeAudioData !== "function") {
-      throw new Error("BaseAudioContext.decodeAudioData is unavailable");
-    }
-    window.__baseAudioContextPrototype.decodeAudioData = function (...args) {
-      if (this instanceof OfflineAudioContext) window.__offlineDecodeAudioDataCalls++;
-      else if (this instanceof AudioContext) window.__decodeAudioDataCalls++;
-      return window.__originalBaseDecodeAudioData.apply(this, args);
-    };
-  });
+  // The pinned library now decodes supported audio files through its
+  // streaming AudioReader in the dedicated Worker. Browser OfflineAudioContext
+  // decoding is only a fallback, so assert the selected path through job metrics
+  // below rather than requiring the legacy browser decoder.
   await page.locator("#fileTranscribeBtn").click();
   await waitForTranscript(page, "AUDIO_FILE", previousText);
-  const decodeCalls = await page.evaluate(() => {
-    const calls = window.__decodeAudioDataCalls;
-    const offlineCalls = window.__offlineDecodeAudioDataCalls;
-    window.__baseAudioContextPrototype.decodeAudioData = window.__originalBaseDecodeAudioData;
-    return { realtime: calls, offline: offlineCalls };
-  });
-  if (decodeCalls.realtime !== 0 || decodeCalls.offline < 1) {
-    throw new Error("FILE_TRANSCRIPTION_E2E: audio file must use OfflineAudioContext decoding " + JSON.stringify(decodeCalls));
-  }
   await page.waitForFunction(() =>
     (document.querySelector("#statusText")?.textContent || "").includes("音声ファイルの文字起こしが完了しました"),
     undefined, { timeout: 240000 }
