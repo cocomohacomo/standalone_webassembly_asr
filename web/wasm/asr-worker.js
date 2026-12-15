@@ -15,11 +15,25 @@ const ENGINE_MUTATING_DURING_FILE = new Set([
 ]);
 function resetAsrEventMetrics() { asrEventMetrics.count=0; asrEventMetrics.bridgeMs=0; asrEventMetrics.bridgeMaxMs=0; asrEventMetrics.byType=Object.create(null); }
 function snapshotAsrEventMetrics() { return { count:asrEventMetrics.count, bridgeMs:asrEventMetrics.bridgeMs, bridgeMaxMs:asrEventMetrics.bridgeMaxMs, byType:{...asrEventMetrics.byType} }; }
-function summarizeDurations(values) {
-  if (!values.length) return { count:0, meanMs:0, p50Ms:0, p95Ms:0, maxMs:0 };
+const PCM_PUSH_SAMPLE_CAPACITY = 2048;
+function summarizeDurations(values, count, totalMs, maxMs) {
+  if (!count || !values.length) return { count, sampleCount:values.length, meanMs:0, p50Ms:0, p95Ms:0, maxMs };
   const sorted=[...values].sort((a,b)=>a-b);
   const percentile=p=>sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*p)-1)];
-  return { count:values.length, meanMs:values.reduce((sum,value)=>sum+value,0)/values.length, p50Ms:percentile(0.5), p95Ms:percentile(0.95), maxMs:sorted[sorted.length-1] };
+  return { count, sampleCount:values.length, meanMs:totalMs/count, p50Ms:percentile(0.5), p95Ms:percentile(0.95), maxMs };
+}
+function addPcmPushSample(samples, durationMs, count) {
+  if (samples.length < PCM_PUSH_SAMPLE_CAPACITY) {
+    samples.push(durationMs);
+    return;
+  }
+  // Reservoir sampling keeps memory fixed while preserving a representative
+  // sample of the complete file, rather than only its first/last blocks.
+  pcmPushReservoirState ^= pcmPushReservoirState << 13;
+  pcmPushReservoirState ^= pcmPushReservoirState >>> 17;
+  pcmPushReservoirState ^= pcmPushReservoirState << 5;
+  const slot = (pcmPushReservoirState >>> 0) % count;
+  if (slot < PCM_PUSH_SAMPLE_CAPACITY) samples[slot] = durationMs;
 }
 const VOICEPRINT_DB = "vnn-voiceprints", VOICEPRINT_STORE = "profiles";
 function openVoiceprintDb(){return new Promise((resolve,reject)=>{const q=indexedDB.open(VOICEPRINT_DB,1);q.onupgradeneeded=()=>q.result.createObjectStore(VOICEPRINT_STORE);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)})}
@@ -42,6 +56,8 @@ async function runLibraryAudioFile(data) {
   audioFileCancelRequested = false;
   resetAsrEventMetrics();
   const pcmPushDurationsMs = [];
+  let pcmPushReservoirState = 0x6d2b79f5;
+  let pcmPushCount = 0, pcmPushTotalMs = 0, pcmPushMaxMs = 0;
   let pcmPushSamples = 0;
   const path = "/data/vnn-audio-input";
   let readerBuffer = 0;
@@ -102,7 +118,10 @@ async function runLibraryAudioFile(data) {
         const rc = runtime._wasm_asr_push_pcm(audioScratchPtr, block.length);
         const pushDurationMs = performance.now() - pushStartedAt;
         stageTimingsMs.pcmPushMs += pushDurationMs;
-        pcmPushDurationsMs.push(pushDurationMs);
+        pcmPushCount++;
+        pcmPushTotalMs += pushDurationMs;
+        pcmPushMaxMs = Math.max(pcmPushMaxMs, pushDurationMs);
+        addPcmPushSample(pcmPushDurationsMs, pushDurationMs, pcmPushCount);
         pcmPushSamples += block.length;
         if (rc !== 0) throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
         submittedPcm++;
@@ -171,7 +190,7 @@ async function runLibraryAudioFile(data) {
       duration: framesRead / sampleRate, framesRead, sampleRate, channels,
       engineWallMs, engineDiarizationMs, enginePunctuationMs, engineAudioSec,
       processingMs, submittedPcm, audioReaderReadCalls, stageTimingsMs,
-      pcmPushSamples, pcmPushDistribution: summarizeDurations(pcmPushDurationsMs),
+      pcmPushSamples, pcmPushDistribution: summarizeDurations(pcmPushDurationsMs, pcmPushCount, pcmPushTotalMs, pcmPushMaxMs),
       asrEventMetrics: snapshotAsrEventMetrics()
     });
   } catch (error) {
