@@ -125,6 +125,15 @@ Exit: the largest inference cost centers and safe configuration changes are demo
 - Require RTF < 0.1 on the fixed reference workload for the final performance acceptance. Also report p50/p95 across repeated runs; a single best run is not acceptance.
 - Repeat on a representative Android Chrome device. Report device, browser, power/thermal state, and memory.
 
+
+### P3 experiment: diarization turn-cut probe cadence
+- The pinned engine's `MaybeTurnCommit` calls `FindTurnCut` on the PCM-push path at the configured `turn_commit_interval_sec`. This work is not included in the published `diarization_wall_sec`, which times final `LabelSegment` calls.
+- The previous WASM configuration requested a 0.5 s probe interval. Each probe scans the open utterance for pauses and may evaluate cached speaker embeddings. This is a plausible contributor to the measured gap between PCM-push wall time and the ASR / final-labeling counters.
+- Experimental app-side default changed to 1.0 s. This does not disable diarization or alter the embedding model, thresholds, or final speaker-label path. It delays opportunities for early turn commits and must be checked for transcript continuity, speaker-boundary quality, cancellation, and memory.
+- User-supplied `data.options` remains later in the option string and can override this default.
+- Treat this as an experiment, not an accepted optimization, until the same fixed fixture is run repeatedly at 0.5 s and 1.0 s with transcript and speaker-label comparisons. If quality changes, revert.
+
+
 ## 5. Immediate diagnosis and priorities
 
 Based on the baseline, do not start by tuning PCM queue size: the queue is empty and acknowledgement wait is zero. Do not start with punctuation: it is negligible. The first priority is to explain the approximately 35-second gap between worker wall time and the currently reported ASR/diarization/punctuation counters. The newly added stage instrumentation is intended to locate the application/AudioReader portion of that gap.
