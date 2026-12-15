@@ -92,7 +92,10 @@ async function runLibraryAudioFile(data) {
       throw new Error("Audio reader returned invalid channel/sample-rate metadata");
     }
     const totalFrames = Number(metadata.frames);
-    const blockFrames = 4096;
+    // Double the AudioReader block to halve Worker task hand-offs on the
+    // 16 kHz path (about 512 ms per block), while keeping cancellation
+    // checkpoints at every block and the decode buffer strictly bounded.
+    const blockFrames = 8192;
     const statsBefore = JSON.parse(jsonFrom(runtime._wasm_asr_stats_json()) || "{}");
     const reportProgress = (force) => {
       const duration = framesRead / sampleRate;
@@ -175,8 +178,9 @@ async function runLibraryAudioFile(data) {
       const captured = enrollment.slice(0, enrollmentLength);
       self.postMessage({ type: "audio-file-enrollment", requestId, samples: captured }, [captured.buffer]);
     }
-    self.postMessage({ type: "engine-stats", stats: jsonFrom(runtime._wasm_asr_stats_json()) });
-    const statsAfter = JSON.parse(jsonFrom(runtime._wasm_asr_stats_json()) || "{}");
+    const statsAfterJson = jsonFrom(runtime._wasm_asr_stats_json()) || "{}";
+    self.postMessage({ type: "engine-stats", stats: statsAfterJson });
+    const statsAfter = JSON.parse(statsAfterJson);
     const deltaStat = key => Math.max(0, (Number(statsAfter[key]) || 0) - (Number(statsBefore[key]) || 0));
     const engineWallMs = deltaStat("asr_wall_sec") * 1000;
     const engineDiarizationMs = deltaStat("diarization_wall_sec") * 1000;
