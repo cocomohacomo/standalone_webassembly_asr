@@ -10,7 +10,7 @@ const AUDIO_SCRATCH_SAMPLES = 16000;
 const asrEventMetrics = { count: 0, bridgeMs: 0, bridgeMaxMs: 0, byType: Object.create(null) };
 const ENGINE_MUTATING_DURING_FILE = new Set([
   "init", "audio", "flush", "close", "speaker-backfill-start", "speaker-backfill",
-  "speaker-enroll", "speaker-rename", "speaker-delete", "speaker-label",
+  "speaker-enroll", "speaker-rename", "speaker-delete", "speaker-label", "speaker-backfill-end",
   "speaker-merge", "speaker-relabel", "speaker-save"
 ]);
 function resetAsrEventMetrics() { asrEventMetrics.count=0; asrEventMetrics.bridgeMs=0; asrEventMetrics.bridgeMaxMs=0; asrEventMetrics.byType=Object.create(null); }
@@ -405,6 +405,7 @@ self.onmessage = async ({ data }) => {
       case "speaker-backfill-start": {
         if (!engineReady) throw new Error("ASR engine is not initialized");
         if (speakerBatchActive) throw new Error("Speaker backfill batch is already active");
+        if (activeAudioFileRequestId !== null) throw new Error("ASR engine is busy with audio-file transcription");
         const embedding=cstr("/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx");
         const trunk=cstr("/models/campplus_split/campplus_trunk.onnx");
         const head=cstr("/models/campplus_split/campplus_head.onnx");
