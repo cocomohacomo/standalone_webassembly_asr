@@ -325,6 +325,15 @@ async function verifyFilePreviewAndTranscription(page) {
       !(fileMetrics.audioSourceChannels > 0)) {
     throw new Error("AUDIO_READER_PATH_E2E: updated library AudioReader path was not confirmed " + JSON.stringify(fileMetrics));
   }
+  const stageMetricKeys = [
+    "libraryDispatchOverheadMs", "libraryInputWriteMs", "libraryReaderOpenMs",
+    "libraryReaderReadMs", "libraryPcmCopyMs", "libraryPcmPushMs",
+    "libraryResampleMs", "libraryYieldMs", "libraryFlushMs", "libraryWorkerOtherMs"
+  ];
+  if (stageMetricKeys.some(key => !Number.isFinite(fileMetrics[key]) || fileMetrics[key] < 0) ||
+      !(fileMetrics.libraryReaderReadCalls > 0)) {
+    throw new Error("AUDIO_FILE_STAGE_METRICS_E2E: missing or invalid app-side stage timings " + JSON.stringify(fileMetrics));
+  }
   console.log("AUDIO_FILE_METRICS_E2E_SUCCESS " + JSON.stringify(fileMetrics));
   await page.locator("#settingsBtn").click();
   const beforeBackfill = await page.evaluate(() => ({
