@@ -333,7 +333,7 @@ async function verifyFilePreviewAndTranscription(page) {
     "libraryPcmPushMaxMs", "libraryAsrEventBridgeMs", "libraryAsrEventBridgeMaxMs"
   ];
   if (stageMetricKeys.some(key => !Number.isFinite(fileMetrics[key]) || fileMetrics[key] < 0) ||
-      !(fileMetrics.libraryReaderReadCalls > 0) || !(fileMetrics.libraryPcmPushSamples > 0) ||
+      !(fileMetrics.libraryReaderReadCalls > 0) || !(fileMetrics.libraryPcmPushCalls > 0) || !(fileMetrics.libraryPcmPushSamples > 0) ||
       !(fileMetrics.libraryPcmPushMeanMs >= 0) || !(fileMetrics.libraryPcmPushP95Ms >= fileMetrics.libraryPcmPushP50Ms) ||
       !(fileMetrics.libraryPcmPushMaxMs >= fileMetrics.libraryPcmPushP95Ms) ||
       !(fileMetrics.libraryAsrEventCount >= 0) || !fileMetrics.libraryAsrEventCountsByType) {
