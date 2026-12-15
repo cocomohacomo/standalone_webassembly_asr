@@ -193,7 +193,7 @@ async function runLibraryAudioFile(data) {
       type: "audio-file-complete", requestId, format: metadata.format,
       duration: framesRead / sampleRate, framesRead, sampleRate, channels,
       engineWallMs, engineDiarizationMs, enginePunctuationMs, engineAudioSec,
-      processingMs, submittedPcm, audioReaderReadCalls, stageTimingsMs,
+      processingMs, submittedPcm, audioReaderReadCalls, audioReaderBlockFrames: blockFrames, stageTimingsMs,
       pcmPushSamples, pcmPushDistribution: summarizeDurations(pcmPushDurationsMs, pcmPushCount, pcmPushTotalMs, pcmPushMaxMs),
       asrEventMetrics: snapshotAsrEventMetrics()
     });
