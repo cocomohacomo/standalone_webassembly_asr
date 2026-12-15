@@ -70,3 +70,18 @@ Required validation:
 The first low-risk speed refactor targets the measured scheduler overhead and removes a duplicate native stats call. It does not address the dominant native `wasm_asr_push_pcm` cost. The prior measured RTF near 0.418 is still the comparison baseline; RTF < 0.1 is not claimed.
 
 After the new browser E2E completes, compare the same fixture and exact build across at least three warm runs. If PCM push remains dominant, the next investigation must split native work into VAD/features, encoder/decoder/joiner, diarization/embedding, and finalization using app-owned instrumentation or existing safe C API statistics. The upstream engine source remains read-only.
+
+
+## Follow-up investigation: unaccounted turn-cut work
+
+The exact E2E log for the 8,192-frame build reported:
+- file wall: 49.450 s; RTF: 0.3426; PCM push: 48.240 s
+- engine ASR wall: 20.736 s; final diarization-label wall: 8.636 s
+- event bridge: 3.4 ms; resampling: 32.9 ms; cooperative yield: 1.137 s
+- embed calls: 222; cache hits: 10
+
+Inspection of the pinned upstream source (read-only) found that `Engine::PushChannel` invokes `MaybeTurnCommit`, and `MaybeTurnCommit` invokes `FindTurnCut` on the PCM-push path. The configured 0.5 s interval controls this repeated scan. `Engine::StatsSnapshot` reports `diarization_wall_sec` for final `LabelSegment` work, but does not separately time the `FindTurnCut` path. Therefore ASR + reported final diarization time do not reconcile with total PCM-push time; the difference must not be mislabeled as VAD time.
+
+A reversible app-only experiment changed the default `turn_commit_interval_sec` from 0.5 s to 1.0 s. Diarization remains enabled; no model, embedding backend, threshold, or final labeling code was changed. The trade-off is later early-turn commit opportunities. The experiment is not accepted until E2E confirms stable transcript/speaker labels and repeated fixed-fixture measurements show a reproducible gain. Revert if quality or memory/cancellation behavior regresses.
+
+Upstream source was inspected at pinned revision `0b1f30869fc7872712bdebd8fb6010e79851a5d9`; no upstream files were changed.
