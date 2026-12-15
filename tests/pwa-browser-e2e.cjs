@@ -328,10 +328,15 @@ async function verifyFilePreviewAndTranscription(page) {
   const stageMetricKeys = [
     "libraryDispatchOverheadMs", "libraryInputWriteMs", "libraryReaderOpenMs",
     "libraryReaderReadMs", "libraryPcmCopyMs", "libraryPcmPushMs",
-    "libraryResampleMs", "libraryYieldMs", "libraryFlushMs", "libraryWorkerOtherMs"
+    "libraryResampleMs", "libraryYieldMs", "libraryFlushMs", "libraryWorkerOtherMs",
+    "libraryPcmPushMeanMs", "libraryPcmPushP50Ms", "libraryPcmPushP95Ms",
+    "libraryPcmPushMaxMs", "libraryAsrEventBridgeMs", "libraryAsrEventBridgeMaxMs"
   ];
   if (stageMetricKeys.some(key => !Number.isFinite(fileMetrics[key]) || fileMetrics[key] < 0) ||
-      !(fileMetrics.libraryReaderReadCalls > 0)) {
+      !(fileMetrics.libraryReaderReadCalls > 0) || !(fileMetrics.libraryPcmPushSamples > 0) ||
+      !(fileMetrics.libraryPcmPushMeanMs >= 0) || !(fileMetrics.libraryPcmPushP95Ms >= fileMetrics.libraryPcmPushP50Ms) ||
+      !(fileMetrics.libraryPcmPushMaxMs >= fileMetrics.libraryPcmPushP95Ms) ||
+      !(fileMetrics.libraryAsrEventCount >= 0) || !fileMetrics.libraryAsrEventCountsByType) {
     throw new Error("AUDIO_FILE_STAGE_METRICS_E2E: missing or invalid app-side stage timings " + JSON.stringify(fileMetrics));
   }
   console.log("AUDIO_FILE_METRICS_E2E_SUCCESS " + JSON.stringify(fileMetrics));
