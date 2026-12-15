@@ -7,6 +7,20 @@ let activeAudioFileRequestId = null;
 let audioFileCancelRequested = false;
 let audioScratchPtr = 0;
 const AUDIO_SCRATCH_SAMPLES = 16000;
+const asrEventMetrics = { count: 0, bridgeMs: 0, bridgeMaxMs: 0, byType: Object.create(null) };
+const ENGINE_MUTATING_DURING_FILE = new Set([
+  "init", "audio", "flush", "close", "speaker-backfill-start", "speaker-backfill",
+  "speaker-enroll", "speaker-rename", "speaker-delete", "speaker-label",
+  "speaker-merge", "speaker-relabel", "speaker-save"
+]);
+function resetAsrEventMetrics() { asrEventMetrics.count=0; asrEventMetrics.bridgeMs=0; asrEventMetrics.bridgeMaxMs=0; asrEventMetrics.byType=Object.create(null); }
+function snapshotAsrEventMetrics() { return { count:asrEventMetrics.count, bridgeMs:asrEventMetrics.bridgeMs, bridgeMaxMs:asrEventMetrics.bridgeMaxMs, byType:{...asrEventMetrics.byType} }; }
+function summarizeDurations(values) {
+  if (!values.length) return { count:0, meanMs:0, p50Ms:0, p95Ms:0, maxMs:0 };
+  const sorted=[...values].sort((a,b)=>a-b);
+  const percentile=p=>sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*p)-1)];
+  return { count:values.length, meanMs:values.reduce((sum,value)=>sum+value,0)/values.length, p50Ms:percentile(0.5), p95Ms:percentile(0.95), maxMs:sorted[sorted.length-1] };
+}
 const VOICEPRINT_DB = "vnn-voiceprints", VOICEPRINT_STORE = "profiles";
 function openVoiceprintDb(){return new Promise((resolve,reject)=>{const q=indexedDB.open(VOICEPRINT_DB,1);q.onupgradeneeded=()=>q.result.createObjectStore(VOICEPRINT_STORE);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)})}
 async function loadVoiceprintPack(){const db=await openVoiceprintDb();const value=await new Promise((resolve,reject)=>{const tx=db.transaction(VOICEPRINT_STORE,"readonly");const q=tx.objectStore(VOICEPRINT_STORE).get("sealed");q.onsuccess=()=>resolve(q.result||null);q.onerror=()=>reject(q.error)});db.close();return value}
@@ -25,6 +39,9 @@ async function runLibraryAudioFile(data) {
   }
   activeAudioFileRequestId = requestId;
   audioFileCancelRequested = false;
+  resetAsrEventMetrics();
+  const pcmPushDurationsMs = [];
+  let pcmPushSamples = 0;
   const path = "/data/vnn-audio-input";
   let readerBuffer = 0;
   const startedAt = performance.now();
@@ -82,7 +99,10 @@ async function runLibraryAudioFile(data) {
         stageTimingsMs.pcmCopyMs += performance.now() - copyStartedAt;
         const pushStartedAt = performance.now();
         const rc = runtime._wasm_asr_push_pcm(audioScratchPtr, block.length);
-        stageTimingsMs.pcmPushMs += performance.now() - pushStartedAt;
+        const pushDurationMs = performance.now() - pushStartedAt;
+        stageTimingsMs.pcmPushMs += pushDurationMs;
+        pcmPushDurationsMs.push(pushDurationMs);
+        pcmPushSamples += block.length;
         if (rc !== 0) throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
         submittedPcm++;
         const keep = Math.min(block.length, enrollment.length - enrollmentLength);
@@ -149,7 +169,9 @@ async function runLibraryAudioFile(data) {
       type: "audio-file-complete", requestId, format: metadata.format,
       duration: framesRead / sampleRate, framesRead, sampleRate, channels,
       engineWallMs, engineDiarizationMs, enginePunctuationMs, engineAudioSec,
-      processingMs, submittedPcm, audioReaderReadCalls, stageTimingsMs
+      processingMs, submittedPcm, audioReaderReadCalls, stageTimingsMs,
+      pcmPushSamples, pcmPushDistribution: summarizeDurations(pcmPushDurationsMs),
+      asrEventMetrics: snapshotAsrEventMetrics()
     });
   } catch (error) {
     self.postMessage({ type: "audio-file-error", requestId, message: String(error?.message || error) });
@@ -275,6 +297,9 @@ async function installModelFiles(files, modelRoot) {
 }
 self.onmessage = async ({ data }) => {
   try {
+    if (activeAudioFileRequestId !== null && ENGINE_MUTATING_DURING_FILE.has(data.type)) {
+      throw new Error("ASR engine is busy with audio-file transcription");
+    }
     switch (data.type) {
       case "init": {
         importScripts(data.wasmJsUrl);
@@ -291,7 +316,18 @@ self.onmessage = async ({ data }) => {
           locateFile: (name) => new URL(name, data.wasmBaseUrl).toString(),
           print: (message) => self.postMessage({ type: "log", message }),
           printErr: (message) => self.postMessage({ type: "log", message }),
-          onAsrEvent: (event) => self.postMessage({ type: "asr-event", event })
+          onAsrEvent: (event) => {
+            const startedAt = performance.now();
+            try { self.postMessage({ type: "asr-event", event }); }
+            finally {
+              const elapsed = performance.now() - startedAt;
+              asrEventMetrics.count++;
+              asrEventMetrics.bridgeMs += elapsed;
+              asrEventMetrics.bridgeMaxMs = Math.max(asrEventMetrics.bridgeMaxMs, elapsed);
+              const key = String(event?.type ?? "unknown");
+              asrEventMetrics.byType[key] = (asrEventMetrics.byType[key] || 0) + 1;
+            }
+          }
         });
         const modelRoot = await installModelFiles(data.modelFiles, data.modelRoot);
         const modelDir = modelRoot + "/" + (data.modelSubdir || "ja");
