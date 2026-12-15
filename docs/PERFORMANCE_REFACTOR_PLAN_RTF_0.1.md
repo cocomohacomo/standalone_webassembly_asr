@@ -93,6 +93,13 @@ Prioritize only stages shown to be material:
 
 Exit: application-only overhead is reduced and the same correctness/cancellation tests pass.
 
+
+### P1 speed refactor: AudioReader block size
+- Increased the AudioReader read block from 4,096 to 8,192 frames. At 16 kHz this changes the maximum interval between cooperative cancellation checkpoints from about 256 ms to about 512 ms, while halving read-loop/task hand-offs for a fixed-duration file.
+- The decode buffer remains bounded: at the supported maximum of 64 channels, the allocation is 2 MiB (8,192 × 64 × 4 bytes). This is an intentional latency/memory trade-off and must be validated on the browser E2E and representative devices.
+- Reuse the serialized engine-stats JSON for both the event and the metric delta instead of calling the native stats API and serializing it twice.
+- Do not infer an RTF gain from the structural change. Compare repeated runs with identical input, engine SHA, browser, and build artifact; monitor cancellation latency and peak memory.
+
 ### P2: WASM runtime and build profile
 - Verify generated module uses SIMD instructions and production Release flags; inspect final binary and Emscripten/ONNX Runtime build options.
 - Benchmark the current single-thread SIMD profile first.
