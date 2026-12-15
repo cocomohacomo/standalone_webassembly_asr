@@ -22,17 +22,17 @@ function summarizeDurations(values, count, totalMs, maxMs) {
   const percentile=p=>sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*p)-1)];
   return { count, sampleCount:values.length, meanMs:totalMs/count, p50Ms:percentile(0.5), p95Ms:percentile(0.95), maxMs };
 }
-function addPcmPushSample(samples, durationMs, count) {
+function addPcmPushSample(samples, durationMs, count, reservoir) {
   if (samples.length < PCM_PUSH_SAMPLE_CAPACITY) {
     samples.push(durationMs);
     return;
   }
   // Reservoir sampling keeps memory fixed while preserving a representative
   // sample of the complete file, rather than only its first/last blocks.
-  pcmPushReservoirState ^= pcmPushReservoirState << 13;
-  pcmPushReservoirState ^= pcmPushReservoirState >>> 17;
-  pcmPushReservoirState ^= pcmPushReservoirState << 5;
-  const slot = (pcmPushReservoirState >>> 0) % count;
+  reservoir.state ^= reservoir.state << 13;
+  reservoir.state ^= reservoir.state >>> 17;
+  reservoir.state ^= reservoir.state << 5;
+  const slot = (reservoir.state >>> 0) % count;
   if (slot < PCM_PUSH_SAMPLE_CAPACITY) samples[slot] = durationMs;
 }
 const VOICEPRINT_DB = "vnn-voiceprints", VOICEPRINT_STORE = "profiles";
@@ -56,7 +56,7 @@ async function runLibraryAudioFile(data) {
   audioFileCancelRequested = false;
   resetAsrEventMetrics();
   const pcmPushDurationsMs = [];
-  let pcmPushReservoirState = 0x6d2b79f5;
+  const pcmPushReservoir = { state: 0x6d2b79f5 };
   let pcmPushCount = 0, pcmPushTotalMs = 0, pcmPushMaxMs = 0;
   let pcmPushSamples = 0;
   const path = "/data/vnn-audio-input";
@@ -121,7 +121,7 @@ async function runLibraryAudioFile(data) {
         pcmPushCount++;
         pcmPushTotalMs += pushDurationMs;
         pcmPushMaxMs = Math.max(pcmPushMaxMs, pushDurationMs);
-        addPcmPushSample(pcmPushDurationsMs, pushDurationMs, pcmPushCount);
+        addPcmPushSample(pcmPushDurationsMs, pushDurationMs, pcmPushCount, pcmPushReservoir);
         pcmPushSamples += block.length;
         if (rc !== 0) throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
         submittedPcm++;
