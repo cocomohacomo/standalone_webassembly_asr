@@ -64,7 +64,7 @@ The `perf/app-bottleneck-instrumentation` branch adds timing around:
 11. PCM push call count, submitted sample count, and per-call mean/p50/p95/max duration.
 12. ASR event bridge count, event-type counts, and JS callback/postMessage bridge time.
 
-The event bridge timer covers the JavaScript callback and its Worker postMessage call only. It does not include the C++ UTF-8 conversion performed before entering the callback, nor does it measure ONNX Runtime internals. It is an attribution aid, not a complete native callback cost.
+The PCM push percentile sample is a deterministic-seeded reservoir sample capped at 2,048 entries; percentile values are estimates, while count, mean, and max are accumulated over every push. The event bridge timer covers the JavaScript callback and its Worker postMessage call only. It does not include the C++ UTF-8 conversion performed before entering the callback, nor does it measure ONNX Runtime internals. It is an attribution aid, not a complete native callback cost.
 
 The Worker rejects engine-mutating commands while file transcription is active. This prevents a yielded file decode loop from interleaving microphone PCM, flush, speaker backfill, voiceprint mutation, or engine teardown against the same singleton WASM engine.
 
