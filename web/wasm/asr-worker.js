@@ -33,6 +33,7 @@ async function runLibraryAudioFile(data) {
   const requestId = data.requestId;
   if (!engineReady || !runtime) throw new Error("ASR engine is not initialized");
   if (activeAudioFileRequestId !== null) throw new Error("Another audio file is already being decoded");
+  if (speakerBatchActive) throw new Error("Speaker backfill batch is active");
   if (!(data.buffer instanceof ArrayBuffer) || data.buffer.byteLength === 0) {
     self.postMessage({ type: "audio-file-unsupported", requestId, reason: "empty-or-invalid-file" });
     return;
