@@ -61,6 +61,12 @@ The `perf/app-bottleneck-instrumentation` branch adds timing around:
 8. Cooperative Worker yields.
 9. ASR flush.
 10. Residual worker time not attributed to the above stages.
+11. PCM push call count, submitted sample count, and per-call mean/p50/p95/max duration.
+12. ASR event bridge count, event-type counts, and JS callback/postMessage bridge time.
+
+The event bridge timer covers the JavaScript callback and its Worker postMessage call only. It does not include the C++ UTF-8 conversion performed before entering the callback, nor does it measure ONNX Runtime internals. It is an attribution aid, not a complete native callback cost.
+
+The Worker rejects engine-mutating commands while file transcription is active. This prevents a yielded file decode loop from interleaving microphone PCM, flush, speaker backfill, voiceprint mutation, or engine teardown against the same singleton WASM engine.
 
 The E2E test requires finite, nonnegative stage timings and a nonzero AudioReader read count. This instrumentation is diagnostic only and does not change recognition options or audio output.
 
