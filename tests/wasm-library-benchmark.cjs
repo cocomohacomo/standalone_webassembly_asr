@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 "use strict";
 
-// Direct C-API benchmark: intentionally bypasses the PWA Worker, AudioReader,
-// JS resampler, MEMFS input-file path, and UI/event bridge. It feeds the same
-// decoded 16 kHz mono PCM to the same pinned WASM engine and speaker models.
+// Direct C-API benchmark: Phase 24 official diarization profile, adapted only
+// where the WASM adapter requires single-thread execution. Bypasses the PWA
+// Worker, AudioReader, JS resampler, MEMFS input-file path, and UI/event bridge.
 const fs = require("node:fs");
 const path = require("node:path");
 const { performance } = require("node:perf_hooks");
@@ -23,6 +23,11 @@ const engineOptions = [
   "diarization_embed_trunk_share=1",
   "diarization_asr_parallel=1",
   "turn_commit_interval_sec=0.5",
+  "soft_cap=12",
+  "change_threshold=0.45",
+  "relabel_absorb_share=0.12",
+  "emit_partials=0",
+  // wasm_exports.cpp hard-forces one worker; native Phase 24 uses three.
   "parallel_workers=1",
   "embedding_model=/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx",
   "voiceprint_store=/data/voiceprints.oed"
@@ -143,6 +148,7 @@ async function main() {
       const statsPtr = Module._wasm_asr_stats_json();
       const stats = JSON.parse(Module.UTF8ToString(statsPtr) || "{}");
       const result = {
+        profile: "phase24-official-wasm-adapted",
         run, audioSec, initMs, engineWallMs, pushMs, flushMs,
         pushCalls, chunkSamples, submittedPcmSamples: pcm.length, finalPushSamples: pcm.length % chunkSamples || chunkSamples, engineRtf: engineWallMs / (audioSec * 1000),
         pushRtf: pushMs / (audioSec * 1000), stats,
