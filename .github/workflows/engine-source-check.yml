@@ -1,5 +1,5 @@
 name: Verify private ASR engine checkout
-# Thread-count comparison: 1, 2, and 4 ASR intra-op threads.
+# The checked-in WASM/ORT build is single-threaded; collect a verified baseline.
 
 on:
   pull_request:
@@ -193,9 +193,7 @@ jobs:
           ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$video_fixture"
           PWA_TEST_WAV="$looped_wav" PWA_TEST_VIDEO="$video_fixture" node tests/pwa-browser-e2e.cjs
           mkdir -p "$RUNNER_TEMP/asr-library-benchmarks"
-          for threads in 1 2 4; do
-            ASR_BENCH_NUM_THREADS="$threads" node tests/wasm-library-benchmark.cjs "$looped_wav" "$RUNNER_TEMP/asr-library-benchmarks/threads-${threads}.json"
-          done
+          node tests/wasm-library-benchmark.cjs "$looped_wav" "$RUNNER_TEMP/asr-library-benchmarks/single-thread-baseline.json"
 
       - name: Upload direct-library benchmark report
         uses: actions/upload-artifact@v4
