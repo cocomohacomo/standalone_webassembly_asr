@@ -191,3 +191,20 @@ The next benchmark acceptance requires the JSON artifact to confirm the
 effective options, at least three runs, matching segment/audio counters, and
 quality checks on transcript and speaker labels. A performance-only win is
 not accepted if speaker-boundary or transcript continuity degrades.
+
+
+## 2026-12-16 Phase 24 official-parameter direct benchmark
+
+The direct WASM C-API benchmark now runs the library's Phase 24 diarization
+profile: segment finalization, trunk+share CAM++, 0.5 s turn-commit interval,
+soft_cap=12, change_threshold=0.45, relabel_absorb_share=0.12, and
+emit_partials=false. The WASM adapter in src/wasm_exports.cpp forcibly sets
+parallel_workers=1; native Phase 24 uses 3 workers, so the direct WASM run is
+explicitly labelled "phase24-official-wasm-adapted" and must not be presented
+as a reproduction of the native Phase 24 RTF=0.163 result.
+
+This profile is benchmark-only. The PWA production options are not silently
+changed by this experiment. Consequently, this official-profile direct run
+must not be compared numerically with the existing PWA E2E run unless the
+effective options are first made identical. Report the effective option dump
+and engine counters with the benchmark artifact.
