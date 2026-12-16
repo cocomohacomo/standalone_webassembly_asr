@@ -85,3 +85,24 @@ Inspection of the pinned upstream source (read-only) found that `Engine::PushCha
 A reversible app-only experiment changed the default `turn_commit_interval_sec` from 0.5 s to 1.0 s. Diarization remains enabled; no model, embedding backend, threshold, or final labeling code was changed. The trade-off is later early-turn commit opportunities. The experiment is not accepted until E2E confirms stable transcript/speaker labels and repeated fixed-fixture measurements show a reproducible gain. Revert if quality or memory/cancellation behavior regresses.
 
 Upstream source was inspected at pinned revision `0b1f30869fc7872712bdebd8fb6010e79851a5d9`; no upstream files were changed.
+
+
+## Follow-up review: thread-count experiment invalidated (2026-12-17)
+
+The 1/2/4-thread benchmark was not a valid comparison:
+- `tests/wasm-library-benchmark.cjs` appended `num_threads_asr=N` to the native option string. In the pinned engine this is an `AsrConfig` field, not an `EngineOptionsNative` option. The parser reports it as unknown and does not modify the config.
+- `src/wasm_exports.cpp::InitWasmAsrConfig` explicitly sets `c.num_threads_asr=1` for both the option dump and engine creation.
+- All three result sets therefore had `struct:num_threads_asr=1`, `parallel_workers=1`, `pool_workers=0`, and identical engine workload counts. Small RTF differences are run-to-run noise, not a thread scaling result.
+- The build scripts and `wasm/CMakeLists.txt` compile SIMD128 without `-pthread`, `-sPTHREADS=1`, or shared-memory linker settings. The emitted module is explicitly documented as single-threaded. A larger AsrConfig thread value alone would not establish actual WASM parallel execution.
+
+Corrective changes:
+- Removed the unsupported thread-count option from the direct benchmark.
+- Replaced the misleading 1/2/4 sweep with one explicit single-thread baseline artifact.
+- Added hard assertions that the effective dump reports `struct:num_threads_asr=1` and does not report the field as an unknown native option.
+- Removed the duplicate `effectiveOptions` property from the benchmark result object.
+
+Disposition:
+- The invalid experiment is closed as a measurement defect; it is not a completed multithread optimization.
+- Real WASM threading remains blocked pending an architectural build/hosting change: Emscripten pthreads + ONNX Runtime WASM threading support + SharedArrayBuffer/cross-origin isolation on the production origin. Do not claim multi-core utilization from a config dump alone.
+- The production app remains single-threaded and retains its current behavior. No upstream library source was changed.
+- RTF < 0.1 remains unmet. The benchmark correction improves evidence quality, not inference speed.
