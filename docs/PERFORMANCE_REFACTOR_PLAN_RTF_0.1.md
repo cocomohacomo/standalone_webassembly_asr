@@ -147,3 +147,26 @@ The second priority is the inference budget. The ASR and diarization counters ar
 - Do not weaken tests or change the RTF definition to claim success.
 - Do not trade away diarization, transcript quality, cancellation, format coverage, memory bounds, or offline behavior without explicit approval.
 - Keep all benchmark comparisons tied to the exact app commit, pinned engine SHA, WASM build profile, fixture hash, and runtime environment.
+
+
+## 2026-12-16 follow-up: direct library vs PWA isolation benchmark
+
+A direct C-API benchmark was added at `tests/wasm-library-benchmark.cjs` and wired into the pinned-engine WASM workflow. It runs against the exact same 144.33-second looped WAV fixture created for the PWA browser E2E.
+
+The benchmark deliberately bypasses:
+- PWA main-thread file dispatch and Worker messaging;
+- Emscripten AudioReader/MEMFS file input;
+- JS streaming resampler and downmix;
+- per-read cooperative Worker yields;
+- UI event forwarding / `postMessage`.
+
+It still uses the same built WASM binary, pinned sherpa-embed-asr and sherpa-onnx revisions, Zipformer INT8 model, VAD model, split CAM++ trunk/head, speaker embedding model, diarization enabled, and the PWA's effective core options including `turn_commit_interval_sec=1.0`. It feeds already-decoded 16 kHz mono PCM in 8,192-sample blocks, matching the PWA AudioReader's normal block cadence. The benchmark reports engine initialization separately, then push, flush, engine wall, RTF, and engine stats for at least three runs; the summary reports median/min/max. The JSON report is uploaded as a separate Actions artifact.
+
+Interpretation:
+- Direct-library RTF is the engine-side reference under the WASM build and GitHub-hosted runner. It is not a native desktop benchmark and not a phone benchmark.
+- Compare direct-library `engineWallMs` against PWA `libraryPcmPushMs + libraryFlushMs`; their residual captures the remaining difference in callback bridge, exact chunk-tail behavior, and run-to-run noise.
+- Compare PWA `libraryFileMs` against direct-library wall to quantify the additional AudioReader, resampling, MEMFS, scheduling, and event-forwarding path. Do not simply subtract all engine stats: `asr_wall_sec` and `diarization_wall_sec` are not guaranteed to be exclusive and do not include the turn-cut scan.
+- The PWA benchmark's 8,192-frame cadence is matched intentionally because `MaybeTurnCommit/FindTurnCut` is called from PCM push; a different push cadence would change the engine workload itself.
+- The benchmark keeps diarization enabled. A future attribution-only ablation may be added as a separate explicitly labelled run, but must never replace the production benchmark or be used to justify disabling speaker functionality.
+
+This isolates the largest current cost center without modifying upstream engine code. No speed gain is claimed until the direct and PWA measurements complete on the same workflow commit and the transcript/speaker outputs remain acceptable.
