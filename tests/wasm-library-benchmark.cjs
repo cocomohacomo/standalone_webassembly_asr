@@ -14,7 +14,7 @@ const modelDir = path.join(root, ".cache", "ja-model", "sherpa-onnx-zipformer-ja
 const fixture = process.argv[2];
 const outputPath = process.argv[3] || null;
 const iterations = Number(process.env.ASR_BENCH_ITERATIONS || 3);
-const chunkSamples = 8192; // Match the PWA AudioReader's 8,192-frame push cadence at 16 kHz.
+const chunkSamples = 8192; // Match observed PWA push size for the fixed 16 kHz mono fixture; AudioReader read size is a separate setting.
 const engineOptions = [
   "asr_unit=segment",
   "diarization_embed_backend=trunk",
@@ -118,7 +118,7 @@ async function main() {
       const initStarted = performance.now();
       const optionPtr = Module.stringToNewUTF8(engineOptions);
       const dumpPtr = Module._wasm_asr_options_dump(optionPtr);
-      const effectiveOptions = JSON.parse(Module.UTF8ToString(dumpPtr));
+      const optionsJson = Module.UTF8ToString(dumpPtr);\n      const effectiveOptions = JSON.parse(optionsJson);\n      if (effectiveOptions.error) throw new Error("WASM option dump failed: " + optionsJson);
       Module._free(optionPtr);
       const rc = Module._wasm_asr_create(...ptrs);
       const initMs = performance.now() - initStarted;
@@ -144,7 +144,7 @@ async function main() {
       const stats = JSON.parse(Module.UTF8ToString(statsPtr) || "{}");
       const result = {
         run, audioSec, initMs, engineWallMs, pushMs, flushMs,
-        pushCalls, chunkSamples, engineRtf: engineWallMs / (audioSec * 1000),
+        pushCalls, chunkSamples, submittedPcmSamples: pcm.length, finalPushSamples: pcm.length % chunkSamples || chunkSamples, engineRtf: engineWallMs / (audioSec * 1000),
         pushRtf: pushMs / (audioSec * 1000), stats,
         effectiveOptions
       };
