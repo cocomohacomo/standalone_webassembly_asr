@@ -51,6 +51,7 @@ jobs:
           node --check web/audio/file-pipeline.js
           node --check web/audio/audio-resampler.js
           node --check tests/wasm-library-benchmark.cjs
+          node --check tests/wasm-threading-capability.cjs
           node tests/audio-reader-resampler.cjs
           node --check web/wasm/pcm-worklet.js
 
@@ -147,6 +148,11 @@ jobs:
           set -euo pipefail
           npm install --no-save playwright
           npx playwright install --with-deps chromium
+
+      - name: Probe deployed Pages pthread prerequisites
+        env:
+          WASM_THREADING_TEST_URL: https://cocomohacomo.github.io/standalone_webassembly_asr/
+        run: node tests/wasm-threading-capability.cjs
 
       - name: Run microphone and offline relaunch browser E2E
         shell: bash
