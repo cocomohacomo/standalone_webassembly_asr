@@ -118,6 +118,8 @@ async function main() {
   const pcmPtr = Module._malloc(chunkSamples * Float32Array.BYTES_PER_ELEMENT);
   if (!pcmPtr) throw new Error("Failed to allocate reusable direct-PCM scratch");
   const results = [];
+  let workloadSignature = null;
+  let effectiveOptionsSignature = null;
   try {
     for (let run = 1; run <= iterations; run++) {
       const initStarted = performance.now();
@@ -125,6 +127,7 @@ async function main() {
       const dumpPtr = Module._wasm_asr_options_dump(optionPtr);
       const optionsJson = Module.UTF8ToString(dumpPtr);
       const effectiveOptions = JSON.parse(optionsJson);
+      Module._free(optionPtr);
       if (effectiveOptions.error) throw new Error("WASM option dump failed: " + optionsJson);
       if (String(effectiveOptions["struct:num_threads_asr"]) !== "1") {
         throw new Error("Expected single-thread WASM baseline, got struct:num_threads_asr=" + effectiveOptions["struct:num_threads_asr"]);
@@ -132,7 +135,6 @@ async function main() {
       if (String(effectiveOptions._unknown || "").includes("num_threads_asr")) {
         throw new Error("num_threads_asr must not be passed as a native option; it belongs to AsrConfig");
       }
-      Module._free(optionPtr);
       const rc = Module._wasm_asr_create(...ptrs);
       const initMs = performance.now() - initStarted;
       if (rc !== 0) throw new Error("ASR create failed: " + Module.UTF8ToString(Module._wasm_asr_last_error()));
@@ -155,6 +157,24 @@ async function main() {
       if (flushRc !== 0) throw new Error("flush failed: " + Module.UTF8ToString(Module._wasm_asr_last_error()));
       const statsPtr = Module._wasm_asr_stats_json();
       const stats = JSON.parse(Module.UTF8ToString(statsPtr) || "{}");
+      const currentWorkload = JSON.stringify({
+        audio_sec: stats.audio_sec,
+        segments: stats.segments,
+        embed_calls: stats.embed_calls,
+        embed_cache_hits: stats.embed_cache_hits
+      });
+      const currentOptions = JSON.stringify(effectiveOptions);
+      if (workloadSignature === null) {
+        workloadSignature = currentWorkload;
+        effectiveOptionsSignature = currentOptions;
+      } else {
+        if (currentWorkload !== workloadSignature) {
+          throw new Error("Benchmark workload drifted between runs: " + workloadSignature + " vs " + currentWorkload);
+        }
+        if (currentOptions !== effectiveOptionsSignature) {
+          throw new Error("Effective engine options changed between benchmark runs");
+        }
+      }
       const result = {
         profile: "phase24-official-wasm-adapted",
         effectiveOptions,
