@@ -208,3 +208,14 @@ changed by this experiment. Consequently, this official-profile direct run
 must not be compared numerically with the existing PWA E2E run unless the
 effective options are first made identical. Report the effective option dump
 and engine counters with the benchmark artifact.
+
+
+## 2026-12-17: Thread-count benchmark correction
+
+The experimental 1/2/4 thread sweep was invalid and must not be used as performance evidence. The benchmark passed `num_threads_asr` as a native option string, but the pinned library treats it as `AsrConfig::num_threads_asr`. The WASM adapter initializes this field to 1 and does not parse it from the native option string. The effective option dumps for all requested values therefore remained at one thread; the observed small RTF differences were run variance.
+
+The checked-in Emscripten build also uses single-threaded SIMD128 flags and does not enable pthreads/shared memory. The benchmark now runs only a verified single-thread baseline, asserts `struct:num_threads_asr=1`, rejects an unknown-option report for this field, and records no requested-but-ineffective thread count.
+
+Actual multi-core WASM execution is not a parameter tweak. It requires a coordinated change to the Emscripten and ONNX Runtime build, worker/shared-memory initialization, and production cross-origin isolation headers. The current GitHub Pages deployment path has not been shown to provide those requirements. Keep the single-thread build as the supported fallback until the hosting/runtime prerequisites are proven.
+
+This correction resolves the invalid measurement, not the RTF target. RTF < 0.1 remains an open acceptance criterion. No upstream engine files were modified.
