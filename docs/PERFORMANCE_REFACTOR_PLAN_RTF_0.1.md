@@ -170,3 +170,24 @@ Interpretation:
 - The benchmark keeps diarization enabled. A future attribution-only ablation may be added as a separate explicitly labelled run, but must never replace the production benchmark or be used to justify disabling speaker functionality.
 
 This isolates the largest current cost center without modifying upstream engine code. No speed gain is claimed until the direct and PWA measurements complete on the same workflow commit and the transcript/speaker outputs remain acceptable.
+
+
+## 2026-12-16 configuration-parity correction
+
+The initial direct-library benchmark and PWA worker both used
+`turn_commit_interval_sec=1.0`, while the pinned library schema and Phase 24
+reference configuration specify `0.5`. The 1.0-second value had not been
+accepted through a controlled A/B run with transcript and speaker-boundary
+comparison. It is therefore reverted to 0.5 in both the PWA worker and direct
+benchmark until such evidence exists.
+
+The WASM build is single-threaded SIMD128. Keep `parallel_workers=1` for this
+runtime; the native Phase 24 value of 3 is not a valid drop-in setting for this
+build. The benchmark and PWA now share the same turn-commit cadence and worker
+count. Do not compare the previous 1.0-second measurements as if they were the
+library's official 0.5-second reference configuration.
+
+The next benchmark acceptance requires the JSON artifact to confirm the
+effective options, at least three runs, matching segment/audio counters, and
+quality checks on transcript and speaker labels. A performance-only win is
+not accepted if speaker-boundary or transcript continuity degrades.
