@@ -50,6 +50,7 @@ jobs:
           node --check web/audio/audio-source.js
           node --check web/audio/file-pipeline.js
           node --check web/audio/audio-resampler.js
+          node --check tests/wasm-library-benchmark.cjs
           node tests/audio-reader-resampler.cjs
           node --check web/wasm/pcm-worklet.js
 
