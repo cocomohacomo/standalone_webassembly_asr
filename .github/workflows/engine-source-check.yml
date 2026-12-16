@@ -20,6 +20,7 @@ on:
       - "sw.js"
       - "tests/pwa-browser-e2e.cjs"
       - "tests/wasm-ja-e2e.cjs"
+      - "tests/wasm-library-benchmark.cjs"
       - "scripts/test-wasm-ja-e2e.sh"
       - ".github/workflows/pages.yml"
       - ".github/workflows/engine-source-check.yml"
@@ -190,6 +191,15 @@ jobs:
             -c:a libopus -b:a 32k -y "$video_fixture"
           ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$video_fixture"
           PWA_TEST_WAV="$looped_wav" PWA_TEST_VIDEO="$video_fixture" node tests/pwa-browser-e2e.cjs
+          node tests/wasm-library-benchmark.cjs "$looped_wav" "$RUNNER_TEMP/asr-library-benchmark.json"
+
+      - name: Upload direct-library benchmark report
+        uses: actions/upload-artifact@v4
+        with:
+          name: asr-library-benchmark
+          path: "$RUNNER_TEMP/asr-library-benchmark.json"
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload WASM build artifacts
         uses: actions/upload-artifact@v4
