@@ -14,8 +14,6 @@ const modelDir = path.join(root, ".cache", "ja-model", "sherpa-onnx-zipformer-ja
 const fixture = process.argv[2];
 const outputPath = process.argv[3] || null;
 const iterations = Number(process.env.ASR_BENCH_ITERATIONS || 3);
-const numThreadsAsr = Number(process.env.ASR_BENCH_NUM_THREADS || 1);
-if (![1, 2, 4].includes(numThreadsAsr)) throw new Error("ASR_BENCH_NUM_THREADS must be 1, 2, or 4");
 const chunkSamples = 8192; // Match observed PWA push size for the fixed 16 kHz mono fixture; AudioReader read size is a separate setting.
 const engineOptions = [
   "asr_unit=segment",
@@ -29,9 +27,8 @@ const engineOptions = [
   "change_threshold=0.45",
   "relabel_absorb_share=0.12",
   "emit_partials=0",
-  // wasm_exports.cpp hard-forces one worker; native Phase 24 uses three.
+  // The current WASM build is single-threaded; keep the baseline explicit.
   "parallel_workers=1",
-  `num_threads_asr=${numThreadsAsr}`,
   "embedding_model=/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx",
   "voiceprint_store=/data/voiceprints.oed"
 ].join(";");
@@ -129,6 +126,12 @@ async function main() {
       const optionsJson = Module.UTF8ToString(dumpPtr);
       const effectiveOptions = JSON.parse(optionsJson);
       if (effectiveOptions.error) throw new Error("WASM option dump failed: " + optionsJson);
+      if (String(effectiveOptions["struct:num_threads_asr"]) !== "1") {
+        throw new Error("Expected single-thread WASM baseline, got struct:num_threads_asr=" + effectiveOptions["struct:num_threads_asr"]);
+      }
+      if (String(effectiveOptions._unknown || "").includes("num_threads_asr")) {
+        throw new Error("num_threads_asr must not be passed as a native option; it belongs to AsrConfig");
+      }
       Module._free(optionPtr);
       const rc = Module._wasm_asr_create(...ptrs);
       const initMs = performance.now() - initStarted;
@@ -154,12 +157,10 @@ async function main() {
       const stats = JSON.parse(Module.UTF8ToString(statsPtr) || "{}");
       const result = {
         profile: "phase24-official-wasm-adapted",
-        numThreadsAsr,
         effectiveOptions,
         run, audioSec, initMs, engineWallMs, pushMs, flushMs,
         pushCalls, chunkSamples, submittedPcmSamples: pcm.length, finalPushSamples: pcm.length % chunkSamples || chunkSamples, engineRtf: engineWallMs / (audioSec * 1000),
-        pushRtf: pushMs / (audioSec * 1000), stats,
-        effectiveOptions
+        pushRtf: pushMs / (audioSec * 1000), stats
       };
       results.push(result);
       console.log("ASR_LIBRARY_BENCH " + JSON.stringify(result));
@@ -171,7 +172,7 @@ async function main() {
     try { Module._wasm_asr_destroy(); } catch {}
   }
   const summary = {
-    fixture: path.basename(fixture), audioSec, iterations, numThreadsAsr,
+    fixture: path.basename(fixture), audioSec, iterations,
     engineRtfMedian: median(results.map(x => x.engineRtf)),
     engineRtfMin: Math.min(...results.map(x => x.engineRtf)),
     engineRtfMax: Math.max(...results.map(x => x.engineRtf)),
