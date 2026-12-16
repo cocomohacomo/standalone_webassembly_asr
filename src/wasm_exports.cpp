@@ -71,7 +71,6 @@ const char* ReadJson(int (*fn)(const AsrEngine*, char*, int32_t)) {
   g_last_error.clear();g_json.assign(b.data()); return g_json.c_str();
 }
 }
-extern "C" {
 namespace {
 void InitWasmAsrConfig(AsrConfig& c,const char* model_dir=nullptr,const char* vad=nullptr,
  const char* tokens=nullptr,const char* encoder=nullptr,const char* decoder=nullptr,const char* joiner=nullptr) {
@@ -90,6 +89,7 @@ std::string BuildWasmAsrOptions(const char* options) {
  return value;
 }
 }
+extern "C" {
 EMSCRIPTEN_KEEPALIVE const char* wasm_asr_options_dump(const char* options) {
  AsrConfig c;InitWasmAsrConfig(c);
  const std::string o=BuildWasmAsrOptions(options);
