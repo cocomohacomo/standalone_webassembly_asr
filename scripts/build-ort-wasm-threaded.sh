@@ -21,7 +21,7 @@ fi
 git -C "${ORT_DIR}" fetch --depth 1 origin "refs/tags/${ORT_REF}:refs/tags/${ORT_REF}"
 git -C "${ORT_DIR}" checkout --detach "${ORT_REF}"
 git -C "${ORT_DIR}" submodule update --init --recursive
-python3 -m pip install --disable-pip-version-check -r "${ORT_DIR}/tools/ci_build/requirements.txt"
+python3 -m pip install --disable-pip-version-check -r "${ORT_DIR}/tools/ci_build/github/linux/python/requirements.txt"
 actual="$(git -C "${ORT_DIR}" rev-parse HEAD)"
 test -n "${actual}"
 
