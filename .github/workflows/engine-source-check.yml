@@ -197,7 +197,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: asr-library-benchmark
-          path: "$RUNNER_TEMP/asr-library-benchmark.json"
+          path: "${{ runner.temp }}/asr-library-benchmark.json"
           if-no-files-found: error
           retention-days: 14
 
