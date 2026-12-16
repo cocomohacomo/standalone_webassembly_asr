@@ -325,7 +325,13 @@ async function verifyFilePreviewAndTranscription(page) {
       !(fileMetrics.audioSourceChannels > 0)) {
     throw new Error("AUDIO_READER_PATH_E2E: updated library AudioReader path was not confirmed " + JSON.stringify(fileMetrics));
   }
-  let effectiveEngineOptions;\n  try { effectiveEngineOptions = JSON.parse(fileMetrics.libraryEngineOptionsEffective || "{}"); }\n  catch (error) { throw new Error("AUDIO_FILE_OPTIONS_E2E: invalid effective options JSON " + String(error)); }\n  if (!effectiveEngineOptions || typeof effectiveEngineOptions !== "object" || Array.isArray(effectiveEngineOptions)) {\n    throw new Error("AUDIO_FILE_OPTIONS_E2E: effective engine options were not captured " + String(fileMetrics.libraryEngineOptionsEffective));\n  }\n  const stageMetricKeys = [
+  let effectiveEngineOptions;
+  try { effectiveEngineOptions = JSON.parse(fileMetrics.libraryEngineOptionsEffective || "{}"); }
+  catch (error) { throw new Error("AUDIO_FILE_OPTIONS_E2E: invalid effective options JSON " + String(error)); }
+  if (!effectiveEngineOptions || typeof effectiveEngineOptions !== "object" || Array.isArray(effectiveEngineOptions)) {
+    throw new Error("AUDIO_FILE_OPTIONS_E2E: effective engine options were not captured " + String(fileMetrics.libraryEngineOptionsEffective));
+  }
+  const stageMetricKeys = [
     "libraryDispatchOverheadMs", "libraryInputWriteMs", "libraryReaderOpenMs",
     "libraryReaderReadMs", "libraryPcmCopyMs", "libraryPcmPushMs",
     "libraryResampleMs", "libraryYieldMs", "libraryFlushMs", "libraryWorkerOtherMs",
