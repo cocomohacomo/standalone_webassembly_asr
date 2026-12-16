@@ -44,9 +44,6 @@ jobs:
           echo "$RUNNER_TEMP/emsdk" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
 
-      - name: Install ONNX Runtime build Python dependencies
-        run: python3 -m pip install --disable-pip-version-check -r .cache/onnxruntime-threaded/tools/ci_build/requirements.txt
-
       - name: Build isolated threaded static archive
         shell: bash
         run: |
