@@ -115,3 +115,10 @@ A second benchmark defect was found during the full diff review: the direct C-AP
 The direct benchmark still uses the explicitly labelled Phase 24 WASM-adapted profile, whereas PWA production settings may add user options and dictionary settings. Its RTF is therefore an engine-side reference under that profile, not an apples-to-apples subtraction from the PWA E2E RTF. The docs and artifact naming now preserve this distinction. Benchmark iterations also fail if effective options or the core workload counters (audio seconds, segments, embedding calls, cache hits) drift between runs, and missing counters are treated as errors rather than silently omitted.
 
 No inference or recognition behavior was changed by these benchmark corrections.
+
+
+## Correction to PCM cadence note (2026-12-17)
+
+The preceding follow-up note incorrectly treated `AUDIO_SCRATCH_SAMPLES=16,000` as the normal PWA push size. It is only the maximum reusable scratch-buffer capacity. The actual fixed 16 kHz mono PWA path reads `blockFrames=8192` from AudioReader, and the streaming resampler emits that block cadence; `pushOutput` splits only when an output block exceeds the 16,000-sample capacity. Therefore the direct benchmark's 8,192-sample chunks were already correct for this fixture. The benchmark was corrected back to 8,192. Do not use the mistaken 16,000-sample revision for performance comparisons.
+
+This correction is important: 8,192 is the observed chunk cadence for the fixed 16 kHz mono fixture, not a universal cadence for resampled stereo or other sample rates. For other formats, validate actual push-call distribution and submitted sample totals from the PWA artifact before selecting direct-benchmark chunking.
