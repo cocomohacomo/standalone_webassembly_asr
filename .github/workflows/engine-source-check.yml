@@ -191,13 +191,16 @@ jobs:
             -c:a libopus -b:a 32k -y "$video_fixture"
           ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$video_fixture"
           PWA_TEST_WAV="$looped_wav" PWA_TEST_VIDEO="$video_fixture" node tests/pwa-browser-e2e.cjs
-          node tests/wasm-library-benchmark.cjs "$looped_wav" "$RUNNER_TEMP/asr-library-benchmark.json"
+          mkdir -p "$RUNNER_TEMP/asr-library-benchmarks"
+          for threads in 1 2 4; do
+            ASR_BENCH_NUM_THREADS="$threads" node tests/wasm-library-benchmark.cjs "$looped_wav" "$RUNNER_TEMP/asr-library-benchmarks/threads-${threads}.json"
+          done
 
       - name: Upload direct-library benchmark report
         uses: actions/upload-artifact@v4
         with:
           name: asr-library-benchmark
-          path: "${{ runner.temp }}/asr-library-benchmark.json"
+          path: "${{ runner.temp }}/asr-library-benchmarks/*.json"
           if-no-files-found: error
           retention-days: 14
 
