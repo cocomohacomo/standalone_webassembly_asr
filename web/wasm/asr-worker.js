@@ -2,6 +2,7 @@
 importScripts("../audio/audio-resampler.js");
 let runtime = null;
 let engineReady = false;
+let engineOptionsEffectiveJson = "{}";
 let speakerBatchActive = false;
 let activeAudioFileRequestId = null;
 let audioFileCancelRequested = false;
@@ -195,6 +196,7 @@ async function runLibraryAudioFile(data) {
       engineWallMs, engineDiarizationMs, enginePunctuationMs, engineAudioSec,
       processingMs, submittedPcm, audioReaderReadCalls, audioReaderBlockFrames: blockFrames, stageTimingsMs,
       pcmPushSamples, pcmPushDistribution: summarizeDurations(pcmPushDurationsMs, pcmPushCount, pcmPushTotalMs, pcmPushMaxMs),
+      engineOptionsEffective: engineOptionsEffectiveJson,
       asrEventMetrics: snapshotAsrEventMetrics()
     });
   } catch (error) {
@@ -386,7 +388,8 @@ self.onmessage = async ({ data }) => {
         ];
         const optionPtr = runtime.stringToNewUTF8(effectiveOptions);
         const optionDump = runtime._wasm_asr_options_dump(optionPtr);
-        self.postMessage({ type: "options-effective", options: runtime.UTF8ToString(optionDump) });
+        engineOptionsEffectiveJson = runtime.UTF8ToString(optionDump) || "{}";
+        self.postMessage({ type: "options-effective", options: engineOptionsEffectiveJson });
         runtime._free(optionPtr);
         const ptrs = args.map((value) => runtime.stringToNewUTF8(value));
         const rc = runtime._wasm_asr_create(...ptrs);
