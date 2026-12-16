@@ -1,7 +1,7 @@
 # WASM Multi-threading Feasibility and Experiment Plan
 
 Date: 2026-12-17
-Base: `perf/app-bottleneck-instrumentation` at `475aa1c62ab9eac5f9a19c66e973fb7f21323711`
+Base: `perf/app-bottleneck-instrumentation` at `a56747d94ea090e08368097b90cdc5fd7e2fbd39`; experiment branch: `perf/ort-threaded-build-experiment`
 Scope: application repository and build-only ONNX Runtime dependency. The upstream `sherpa-embed-asr` repository remains read-only.
 
 ## Decision
@@ -88,8 +88,16 @@ A diagnostic Playwright probe is added in `tests/wasm-threading-capability.cjs`.
 | Confirm current build is single-threaded | Complete |
 | Confirm a supported ORT source-build path exists | Complete |
 | Probe production Pages isolation/shared memory | Added; CI result pending |
-| Build threaded ORT static archive | Not started |
+| Build threaded ORT static archive | Implemented as isolated script + CI workflow; build result pending |
 | Link pthread-enabled app module | Not started |
 | End-to-end correctness and performance A/B | Not started |
 
-The current production profile remains single-threaded SIMD128. RTF < 0.1 remains unmet. No upstream `sherpa-embed-asr` files are changed.
+### T1 implementation added on `perf/ort-threaded-build-experiment`
+
+- `scripts/build-ort-wasm-threaded.sh` checks out ONNX Runtime `v1.28.2` in a disposable cache directory, initializes its submodules, and builds the static WebAssembly archive with SIMD and pthread support.
+- The script patches only the temporary ONNX Runtime checkout. It removes the documented Emscripten Release `-flto` block because that upstream file explicitly warns that LTO can crash WebAssembly pthread workers. The patch is fail-closed: if the expected marker is missing or duplicated, the build stops.
+- The build emits the archive, matching ONNX Runtime C/C++ headers, and a manifest containing source commit, Emscripten version, profile flags, and archive SHA-256.
+- `.github/workflows/ort-threaded-build.yml` runs independently on the experiment branch and uploads the archive as a short-retention CI artifact. It does not touch `web/wasm/dist`, Pages deployment, or the existing single-threaded build.
+- This stage proves only that a threaded ORT archive can be built. It does not yet prove ABI compatibility with the pinned sherpa-onnx archive or that the application can link/run with pthreads.
+
+The build workflow has been added; its first CI build result must be inspected before T1 is marked complete. The current production profile remains single-threaded SIMD128. RTF < 0.1 remains unmet. No upstream `sherpa-embed-asr` files are changed.
