@@ -1,6 +1,11 @@
 name: Build experimental threaded ONNX Runtime WASM archive
 
 on:
+  push:
+    branches: [perf/ort-threaded-build-experiment]
+    paths:
+      - "scripts/build-ort-wasm-threaded.sh"
+      - ".github/workflows/ort-threaded-build.yml"
   pull_request:
     branches: [main]
     paths:
@@ -38,6 +43,9 @@ jobs:
           echo "EMSDK=$RUNNER_TEMP/emsdk" >> "$GITHUB_ENV"
           echo "$RUNNER_TEMP/emsdk" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
+
+      - name: Install ONNX Runtime build Python dependencies
+        run: python3 -m pip install --disable-pip-version-check -r .cache/onnxruntime-threaded/tools/ci_build/requirements.txt
 
       - name: Build isolated threaded static archive
         shell: bash
