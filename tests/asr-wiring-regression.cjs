@@ -56,7 +56,12 @@ assert.match(worker, /diarization_asr_parallel=1/);
 assert.match(worker, /turn_commit_interval_sec=0\.5/);
 assert.match(worker, /parallel_workers=1/); // Browser WASM runtime is explicitly single-threaded.
 assert.match(libraryBenchmark, /turn_commit_interval_sec=0\.5/);
-assert.match(libraryBenchmark, /parallel_workers=1/);
+assert.match(libraryBenchmark, /parallel_workers=1/); // WASM adapter cannot use native Phase 24 pw=3.
+assert.match(libraryBenchmark, /soft_cap=12/);
+assert.match(libraryBenchmark, /change_threshold=0\.45/);
+assert.match(libraryBenchmark, /relabel_absorb_share=0\.12/);
+assert.match(libraryBenchmark, /emit_partials=0/);
+assert.match(libraryBenchmark, /phase24-official-wasm-adapted/);
 assert.ok(app.includes("campplus_split/campplus_trunk.onnx"));
 assert.ok(app.includes("campplus_split/campplus_head.onnx"));
 assert.ok(app.includes('path:"campplus_split/campplus_trunk.onnx",optional:true'));
