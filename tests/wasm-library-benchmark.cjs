@@ -14,6 +14,8 @@ const modelDir = path.join(root, ".cache", "ja-model", "sherpa-onnx-zipformer-ja
 const fixture = process.argv[2];
 const outputPath = process.argv[3] || null;
 const iterations = Number(process.env.ASR_BENCH_ITERATIONS || 3);
+const numThreadsAsr = Number(process.env.ASR_BENCH_NUM_THREADS || 1);
+if (![1, 2, 4].includes(numThreadsAsr)) throw new Error("ASR_BENCH_NUM_THREADS must be 1, 2, or 4");
 const chunkSamples = 8192; // Match observed PWA push size for the fixed 16 kHz mono fixture; AudioReader read size is a separate setting.
 const engineOptions = [
   "asr_unit=segment",
@@ -29,6 +31,7 @@ const engineOptions = [
   "emit_partials=0",
   // wasm_exports.cpp hard-forces one worker; native Phase 24 uses three.
   "parallel_workers=1",
+  `num_threads_asr=${numThreadsAsr}`,
   "embedding_model=/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx",
   "voiceprint_store=/data/voiceprints.oed"
 ].join(";");
@@ -151,6 +154,7 @@ async function main() {
       const stats = JSON.parse(Module.UTF8ToString(statsPtr) || "{}");
       const result = {
         profile: "phase24-official-wasm-adapted",
+        numThreadsAsr,
         effectiveOptions,
         run, audioSec, initMs, engineWallMs, pushMs, flushMs,
         pushCalls, chunkSamples, submittedPcmSamples: pcm.length, finalPushSamples: pcm.length % chunkSamples || chunkSamples, engineRtf: engineWallMs / (audioSec * 1000),
@@ -167,7 +171,7 @@ async function main() {
     try { Module._wasm_asr_destroy(); } catch {}
   }
   const summary = {
-    fixture: path.basename(fixture), audioSec, iterations,
+    fixture: path.basename(fixture), audioSec, iterations, numThreadsAsr,
     engineRtfMedian: median(results.map(x => x.engineRtf)),
     engineRtfMin: Math.min(...results.map(x => x.engineRtf)),
     engineRtfMax: Math.max(...results.map(x => x.engineRtf)),
