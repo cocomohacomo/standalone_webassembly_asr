@@ -106,3 +106,12 @@ Disposition:
 - Real WASM threading remains blocked pending an architectural build/hosting change: Emscripten pthreads + ONNX Runtime WASM threading support + SharedArrayBuffer/cross-origin isolation on the production origin. Do not claim multi-core utilization from a config dump alone.
 - The production app remains single-threaded and retains its current behavior. No upstream library source was changed.
 - RTF < 0.1 remains unmet. The benchmark correction improves evidence quality, not inference speed.
+
+
+## Follow-up review: benchmark input cadence and comparability (2026-12-17)
+
+A second benchmark defect was found during the full diff review: the direct C-API test pushed 8,192 samples per call, while the production Worker uses `AUDIO_SCRATCH_SAMPLES=16,000`. The AudioReader's 8,192-frame read block is not the same thing as the C-API push chunk. The benchmark now pushes 16,000 samples per call, matching the fixed 16 kHz mono PWA path; the final partial block remains naturally bounded.
+
+The direct benchmark still uses the explicitly labelled Phase 24 WASM-adapted profile, whereas PWA production settings may add user options and dictionary settings. Its RTF is therefore an engine-side reference under that profile, not an apples-to-apples subtraction from the PWA E2E RTF. The docs and artifact naming now preserve this distinction. Benchmark iterations also fail if effective options or the core workload counters (audio seconds, segments, embedding calls, cache hits) drift between runs, and missing counters are treated as errors rather than silently omitted.
+
+No inference or recognition behavior was changed by these benchmark corrections.
