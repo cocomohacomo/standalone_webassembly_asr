@@ -95,7 +95,7 @@ EMSCRIPTEN_KEEPALIVE const char* wasm_asr_options_dump(const char* options) {
  const std::string o=BuildWasmAsrOptions(options);
  std::vector<char>b(65536,'\0');
  int rc=asr_options_dump(&c,o.c_str(),b.data(),static_cast<int32_t>(b.size()));
- g_options_dump=rc<0?std::string("{\"error\":\"")+b.data()+"\\\"}":b.data();
+ g_options_dump=rc<0?std::string("{\"error\":\"")+b.data()+"\"}":b.data();
  return g_options_dump.c_str();
 }
 EMSCRIPTEN_KEEPALIVE int wasm_asr_create(const char* model_dir,const char* vad,
