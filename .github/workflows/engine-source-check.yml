@@ -1,4 +1,5 @@
 name: Verify private ASR engine checkout
+# The checked-in WASM/ORT build is single-threaded; collect a verified baseline.
 
 on:
   pull_request:
@@ -20,6 +21,8 @@ on:
       - "sw.js"
       - "tests/pwa-browser-e2e.cjs"
       - "tests/wasm-ja-e2e.cjs"
+      - "tests/wasm-library-benchmark.cjs"
+      - "tests/wasm-threading-capability.cjs"
       - "scripts/test-wasm-ja-e2e.sh"
       - ".github/workflows/pages.yml"
       - ".github/workflows/engine-source-check.yml"
@@ -48,6 +51,8 @@ jobs:
           node --check web/audio/audio-source.js
           node --check web/audio/file-pipeline.js
           node --check web/audio/audio-resampler.js
+          node --check tests/wasm-library-benchmark.cjs
+          node --check tests/wasm-threading-capability.cjs
           node tests/audio-reader-resampler.cjs
           node --check web/wasm/pcm-worklet.js
 
@@ -145,6 +150,11 @@ jobs:
           npm install --no-save playwright
           npx playwright install --with-deps chromium
 
+      - name: Probe deployed Pages pthread prerequisites
+        env:
+          WASM_THREADING_TEST_URL: https://cocomohacomo.github.io/standalone_webassembly_asr/
+        run: node tests/wasm-threading-capability.cjs
+
       - name: Run microphone and offline relaunch browser E2E
         shell: bash
         run: |
@@ -190,6 +200,16 @@ jobs:
             -c:a libopus -b:a 32k -y "$video_fixture"
           ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$video_fixture"
           PWA_TEST_WAV="$looped_wav" PWA_TEST_VIDEO="$video_fixture" node tests/pwa-browser-e2e.cjs
+          mkdir -p "$RUNNER_TEMP/asr-library-benchmarks"
+          node tests/wasm-library-benchmark.cjs "$looped_wav" "$RUNNER_TEMP/asr-library-benchmarks/single-thread-baseline.json"
+
+      - name: Upload direct-library benchmark report
+        uses: actions/upload-artifact@v4
+        with:
+          name: asr-library-benchmark
+          path: "${{ runner.temp }}/asr-library-benchmarks/*.json"
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload WASM build artifacts
         uses: actions/upload-artifact@v4

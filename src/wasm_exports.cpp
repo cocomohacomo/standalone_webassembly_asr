@@ -71,26 +71,39 @@ const char* ReadJson(int (*fn)(const AsrEngine*, char*, int32_t)) {
   g_last_error.clear();g_json.assign(b.data()); return g_json.c_str();
 }
 }
+namespace {
+void InitWasmAsrConfig(AsrConfig& c,const char* model_dir=nullptr,const char* vad=nullptr,
+ const char* tokens=nullptr,const char* encoder=nullptr,const char* decoder=nullptr,const char* joiner=nullptr) {
+ asr_config_init_defaults(&c);
+ if(model_dir)c.model_dir=model_dir;
+ if(vad)c.vad_model_path=vad;
+ if(tokens)c.tokens_path=tokens;
+ if(encoder)c.encoder_path=encoder;
+ if(decoder)c.decoder_path=decoder;
+ if(joiner)c.joiner_path=joiner;
+ c.sample_rate=16000;c.num_threads_asr=1;c.enable_diarization=1;c.polish_level=ASR_POLISH_OFF;
+}
+std::string BuildWasmAsrOptions(const char* options) {
+ std::string value="parallel_workers=1;correction_suggest=0;seibunka=0;continuous_time=0;diarization_backend=native;diarization_asr_parallel=1;turn_commit_interval_sec=0.5;voiceprint_policy=strict;voiceprint_pin_identified=1;voiceprint_link_unverified=1;voiceprint_create_store=1";
+ if(options&&*options){value+=";";value+=options;}
+ return value;
+}
+}
 extern "C" {
 EMSCRIPTEN_KEEPALIVE const char* wasm_asr_options_dump(const char* options) {
-  AsrConfig c; asr_config_init_defaults(&c);
-  std::string o="parallel_workers=1;correction_suggest=0;seibunka=0;continuous_time=0";
-  if(options&&*options){o+=";";o+=options;}
-  std::vector<char>b(65536,'\0');
-  int rc=asr_options_dump(&c,o.c_str(),b.data(),static_cast<int32_t>(b.size()));
-  g_options_dump=rc<0?std::string("{\"error\":\"")+b.data()+"\"}":b.data();
-  return g_options_dump.c_str();
+ AsrConfig c;InitWasmAsrConfig(c);
+ const std::string o=BuildWasmAsrOptions(options);
+ std::vector<char>b(65536,'\0');
+ int rc=asr_options_dump(&c,o.c_str(),b.data(),static_cast<int32_t>(b.size()));
+ g_options_dump=rc<0?std::string("{\"error\":\"")+b.data()+"\"}":b.data();
+ return g_options_dump.c_str();
 }
 EMSCRIPTEN_KEEPALIVE int wasm_asr_create(const char* model_dir,const char* vad,
  const char* tokens,const char* encoder,const char* decoder,const char* joiner,const char* options) {
  if(g_engine){asr_engine_destroy(g_engine);g_engine=nullptr;}
- AsrConfig c;asr_config_init_defaults(&c);c.model_dir=model_dir;c.vad_model_path=vad;
- c.tokens_path=tokens;c.encoder_path=encoder;c.decoder_path=decoder;c.joiner_path=joiner;
- c.sample_rate=16000;c.num_threads_asr=1;c.enable_diarization=1;c.polish_level=ASR_POLISH_OFF;
- std::string o="parallel_workers=1;correction_suggest=0;seibunka=0;continuous_time=0;diarization_backend=native;diarization_asr_parallel=1;turn_commit_interval_sec=0.5;voiceprint_policy=strict;voiceprint_pin_identified=1;voiceprint_link_unverified=1;voiceprint_create_store=1";
- if(options&&*options){o+=";";o+=options;}
- g_engine=asr_engine_create_ex(&c,o.c_str());
- if(!g_engine||!asr_engine_is_ready(g_engine)){const char*e=EngineError();g_last_error=e?e:"ASR engine initialization failed";if(g_engine){asr_engine_destroy(g_engine);g_engine=nullptr;}return -1;}
+ AsrConfig c;InitWasmAsrConfig(c,model_dir,vad,tokens,encoder,decoder,joiner);
+ const std::string o=BuildWasmAsrOptions(options);
+ g_engine=asr_engine_create_ex(&c,o.c_str()); if(!g_engine||!asr_engine_is_ready(g_engine)){const char*e=EngineError();g_last_error=e?e:"ASR engine initialization failed";if(g_engine){asr_engine_destroy(g_engine);g_engine=nullptr;}return -1;}
  asr_engine_set_callback(g_engine,OnAsrEvent,nullptr);g_last_error.clear();return 0;
 }
 EMSCRIPTEN_KEEPALIVE int wasm_asr_push_pcm(const float*s,int32_t n){if(!g_engine){g_last_error="ASR engine is not initialized";return -1;}int rc=asr_engine_push_pcm(g_engine,s,n);if(rc!=0){const char*e=EngineError();g_last_error=(e&&*e)?e:"push_pcm failed";return rc;}g_last_error.clear();return 0;}

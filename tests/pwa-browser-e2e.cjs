@@ -325,6 +325,26 @@ async function verifyFilePreviewAndTranscription(page) {
       !(fileMetrics.audioSourceChannels > 0)) {
     throw new Error("AUDIO_READER_PATH_E2E: updated library AudioReader path was not confirmed " + JSON.stringify(fileMetrics));
   }
+  let effectiveEngineOptions;
+  try { effectiveEngineOptions = JSON.parse(fileMetrics.libraryEngineOptionsEffective || "{}"); }
+  catch (error) { throw new Error("AUDIO_FILE_OPTIONS_E2E: invalid effective options JSON " + String(error)); }
+  if (!effectiveEngineOptions || typeof effectiveEngineOptions !== "object" || Array.isArray(effectiveEngineOptions)) {
+    throw new Error("AUDIO_FILE_OPTIONS_E2E: effective engine options were not captured " + String(fileMetrics.libraryEngineOptionsEffective));
+  }
+  const stageMetricKeys = [
+    "libraryDispatchOverheadMs", "libraryInputWriteMs", "libraryReaderOpenMs",
+    "libraryReaderReadMs", "libraryPcmCopyMs", "libraryPcmPushMs",
+    "libraryResampleMs", "libraryYieldMs", "libraryFlushMs", "libraryWorkerOtherMs",
+    "libraryPcmPushMeanMs", "libraryPcmPushP50Ms", "libraryPcmPushP95Ms",
+    "libraryPcmPushMaxMs", "libraryAsrEventBridgeMs", "libraryAsrEventBridgeMaxMs"
+  ];
+  if (stageMetricKeys.some(key => !Number.isFinite(fileMetrics[key]) || fileMetrics[key] < 0) ||
+      !(fileMetrics.libraryReaderReadCalls > 0) || fileMetrics.libraryAudioReaderBlockFrames !== 8192 || !(fileMetrics.libraryPcmPushCalls > 0) || !(fileMetrics.libraryPcmPushSampleCount > 0) || fileMetrics.libraryPcmPushSampleCount > 2048 || fileMetrics.libraryPcmPushCalls < fileMetrics.libraryPcmPushSampleCount || !(fileMetrics.libraryPcmPushSamples > 0) ||
+      !(fileMetrics.libraryPcmPushMeanMs >= 0) || !(fileMetrics.libraryPcmPushP95Ms >= fileMetrics.libraryPcmPushP50Ms) ||
+      !(fileMetrics.libraryPcmPushMaxMs >= fileMetrics.libraryPcmPushP95Ms) ||
+      !(fileMetrics.libraryAsrEventCount >= 0) || !fileMetrics.libraryAsrEventCountsByType) {
+    throw new Error("AUDIO_FILE_STAGE_METRICS_E2E: missing or invalid app-side stage timings " + JSON.stringify(fileMetrics));
+  }
   console.log("AUDIO_FILE_METRICS_E2E_SUCCESS " + JSON.stringify(fileMetrics));
   await page.locator("#settingsBtn").click();
   const beforeBackfill = await page.evaluate(() => ({

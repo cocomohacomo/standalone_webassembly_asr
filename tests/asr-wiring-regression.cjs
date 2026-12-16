@@ -4,6 +4,7 @@ const vm = require("node:vm");
 
 const app = fs.readFileSync("app.js", "utf8");
 const worker = fs.readFileSync("web/wasm/asr-worker.js", "utf8");
+const libraryBenchmark = fs.readFileSync("tests/wasm-library-benchmark.cjs", "utf8");
 require("../web/audio/file-pipeline.js");
 const { PcmAckTransport, FileJob, MediaTimeline } = globalThis.VnnFilePipeline;
 const exportsCpp = fs.readFileSync("src/wasm_exports.cpp", "utf8");
@@ -54,6 +55,13 @@ assert.match(worker, /diarization_embed_trunk_share=1/);
 assert.match(worker, /diarization_asr_parallel=1/);
 assert.match(worker, /turn_commit_interval_sec=0\.5/);
 assert.match(worker, /parallel_workers=1/); // Browser WASM runtime is explicitly single-threaded.
+assert.match(libraryBenchmark, /turn_commit_interval_sec=0\.5/);
+assert.match(libraryBenchmark, /parallel_workers=1/); // WASM adapter cannot use native Phase 24 pw=3.
+assert.match(libraryBenchmark, /soft_cap=12/);
+assert.match(libraryBenchmark, /change_threshold=0\.45/);
+assert.match(libraryBenchmark, /relabel_absorb_share=0\.12/);
+assert.match(libraryBenchmark, /emit_partials=0/);
+assert.match(libraryBenchmark, /phase24-official-wasm-adapted/);
 assert.ok(app.includes("campplus_split/campplus_trunk.onnx"));
 assert.ok(app.includes("campplus_split/campplus_head.onnx"));
 assert.ok(app.includes('path:"campplus_split/campplus_trunk.onnx",optional:true'));
