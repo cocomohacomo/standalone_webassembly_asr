@@ -123,7 +123,9 @@ async function main() {
       const initStarted = performance.now();
       const optionPtr = Module.stringToNewUTF8(engineOptions);
       const dumpPtr = Module._wasm_asr_options_dump(optionPtr);
-      const optionsJson = Module.UTF8ToString(dumpPtr);\n      const effectiveOptions = JSON.parse(optionsJson);\n      if (effectiveOptions.error) throw new Error("WASM option dump failed: " + optionsJson);
+      const optionsJson = Module.UTF8ToString(dumpPtr);
+      const effectiveOptions = JSON.parse(optionsJson);
+      if (effectiveOptions.error) throw new Error("WASM option dump failed: " + optionsJson);
       Module._free(optionPtr);
       const rc = Module._wasm_asr_create(...ptrs);
       const initMs = performance.now() - initStarted;
@@ -149,6 +151,7 @@ async function main() {
       const stats = JSON.parse(Module.UTF8ToString(statsPtr) || "{}");
       const result = {
         profile: "phase24-official-wasm-adapted",
+        effectiveOptions,
         run, audioSec, initMs, engineWallMs, pushMs, flushMs,
         pushCalls, chunkSamples, submittedPcmSamples: pcm.length, finalPushSamples: pcm.length % chunkSamples || chunkSamples, engineRtf: engineWallMs / (audioSec * 1000),
         pushRtf: pushMs / (audioSec * 1000), stats,
