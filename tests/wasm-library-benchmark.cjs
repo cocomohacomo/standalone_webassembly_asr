@@ -157,6 +157,10 @@ async function main() {
       if (flushRc !== 0) throw new Error("flush failed: " + Module.UTF8ToString(Module._wasm_asr_last_error()));
       const statsPtr = Module._wasm_asr_stats_json();
       const stats = JSON.parse(Module.UTF8ToString(statsPtr) || "{}");
+      const workloadValues = [stats.audio_sec, stats.segments, stats.embed_calls, stats.embed_cache_hits];
+      if (!workloadValues.every(Number.isFinite)) {
+        throw new Error("Benchmark stats are missing required workload counters: " + JSON.stringify(stats));
+      }
       const currentWorkload = JSON.stringify({
         audio_sec: stats.audio_sec,
         segments: stats.segments,
