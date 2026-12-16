@@ -1,0 +1,56 @@
+name: Build experimental threaded ONNX Runtime WASM archive
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/build-ort-wasm-threaded.sh"
+      - ".github/workflows/ort-threaded-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ort-threaded-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-threaded-ort:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout application
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build python3-dev python3-pip git
+
+      - name: Install Emscripten SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 4.0.23
+          "$RUNNER_TEMP/emsdk/emsdk" activate 4.0.23
+          echo "EMSDK=$RUNNER_TEMP/emsdk" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/emsdk" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
+
+      - name: Build isolated threaded static archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          source "$EMSDK/emsdk_env.sh"
+          chmod +x scripts/build-ort-wasm-threaded.sh
+          BUILD_JOBS=2 ./scripts/build-ort-wasm-threaded.sh
+
+      - name: Upload experimental archive and manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: onnxruntime-wasm-threaded-v1.28.2
+          path: .cache/onnxruntime-threaded-artifact/*
+          if-no-files-found: error
+          retention-days: 14
