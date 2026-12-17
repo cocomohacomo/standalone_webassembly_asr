@@ -95,8 +95,8 @@ std::string BuildWasmAsrOptions(const char* options) {
 }
 }
 extern "C" {
-EMSCRIPTEN_KEEPALIVE const char* wasm_asr_options_dump(const char* options) {
- AsrConfig c;InitWasmAsrConfig(c);
+EMSCRIPTEN_KEEPALIVE const char* wasm_asr_options_dump(const char* options,int32_t num_threads) {
+ AsrConfig c;InitWasmAsrConfig(c,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,num_threads);
  const std::string o=BuildWasmAsrOptions(options);
  std::vector<char>b(65536,'\0');
  int rc=asr_options_dump(&c,o.c_str(),b.data(),static_cast<int32_t>(b.size()));
