@@ -1,10 +1,37 @@
-name: Build experimental threaded ONNX Runtime WASM archive
+name: Build and validate experimental threaded ASR WASM
 
 on:
+  push:
+    branches: [perf/ort-threaded-build-experiment]
+    paths:
+      - "scripts/build-ort-wasm-threaded.sh"
+      - "scripts/build-sherpa-onnx-wasm.sh"
+      - "scripts/build-wasm.sh"
+      - "scripts/build-campplus-split.sh"
+      - "wasm/CMakeLists.txt"
+      - "src/wasm_exports.cpp"
+      - "web/wasm/asr-worker.js"
+      - "app.js"
+      - "tests/wasm-threaded-smoke.cjs"
+      - "tests/wasm-threaded-smoke-worker.js"
+      - "tests/wasm-library-benchmark.cjs"
+      - "tests/wasm-threaded-benchmark-matrix.cjs"
+      - ".github/workflows/ort-threaded-build.yml"
   pull_request:
     branches: [main]
     paths:
       - "scripts/build-ort-wasm-threaded.sh"
+      - "scripts/build-sherpa-onnx-wasm.sh"
+      - "scripts/build-wasm.sh"
+      - "scripts/build-campplus-split.sh"
+      - "wasm/CMakeLists.txt"
+      - "src/wasm_exports.cpp"
+      - "web/wasm/asr-worker.js"
+      - "app.js"
+      - "tests/wasm-threaded-smoke.cjs"
+      - "tests/wasm-threaded-smoke-worker.js"
+      - "tests/wasm-library-benchmark.cjs"
+      - "tests/wasm-threaded-benchmark-matrix.cjs"
       - ".github/workflows/ort-threaded-build.yml"
   workflow_dispatch:
 
@@ -22,6 +49,18 @@ jobs:
     steps:
       - name: Checkout application
         uses: actions/checkout@v4
+
+      - name: Validate threaded build and test scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n scripts/build-ort-wasm-threaded.sh scripts/build-sherpa-onnx-wasm.sh scripts/build-wasm.sh scripts/clone-engine.sh scripts/build-campplus-split.sh
+          node --check app.js
+          node --check web/wasm/asr-worker.js
+          node --check tests/wasm-threaded-smoke.cjs
+          node --check tests/wasm-threaded-smoke-worker.js
+          node --check tests/wasm-library-benchmark.cjs
+          node --check tests/wasm-threaded-benchmark-matrix.cjs
 
       - name: Install build dependencies
         run: |
@@ -64,6 +103,8 @@ jobs:
           ort_package="$PWD/.cache/onnxruntime-threaded-artifact/onnxruntime-wasm-static_lib-simd-1.28.2.zip"
           sherpa_prefix="$PWD/.cache/sherpa-onnx-wasm-threaded"
           ONNXRUNTIME_WASM_PACKAGE="$ort_package" \
+            SHERPA_ONNX_REPO_DIR="$PWD/.cache/sherpa-onnx-threaded-src" \
+            SHERPA_ONNX_BUILD_DIR="$PWD/.cache/build-sherpa-onnx-wasm-threaded" \
             WASM_THREADS=1 SHERPA_ONNX_ROOT="$sherpa_prefix" \
             ./scripts/build-sherpa-onnx-wasm.sh
           ENGINE_SOURCE_DIR="$PWD/vendor/sherpa-embed-asr" \
