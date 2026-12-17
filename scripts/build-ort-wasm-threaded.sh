@@ -88,7 +88,7 @@ package = out / "onnxruntime-wasm-static_lib-simd-1.28.2.zip"
 with ZipFile(package, "w", compression=ZIP_DEFLATED, compresslevel=6) as archive:
     archive.write(out / "onnxruntime_c_api.h", "include/onnxruntime_c_api.h")
     archive.write(out / "onnxruntime_cxx_api.h", "include/onnxruntime_cxx_api.h")
-    archive.write(out / "libonnxruntime_webassembly.a", "lib/libonnxruntime_webassembly.a")
+    archive.write(out / "libonnxruntime_webassembly.a", "lib/libonnxruntime.a")
 print(f"onnxruntime_package_sha256={__import__('hashlib').sha256(package.read_bytes()).hexdigest()}")
 PY
 
