@@ -88,9 +88,9 @@ A diagnostic Playwright probe is added in `tests/wasm-threading-capability.cjs`.
 | Confirm current build is single-threaded | Complete |
 | Confirm a supported ORT source-build path exists | Complete |
 | Probe production Pages isolation/shared memory | Added; CI result pending |
-| Build threaded ORT static archive | Implemented as isolated script + CI workflow; build result pending |
-| Link pthread-enabled app module | Not started |
-| End-to-end correctness and performance A/B | Not started |
+| Build threaded ORT static archive | Complete: Run #4 succeeded; archive artifact verified |
+| Link pthread-enabled app module | Integration CI in progress (Run 49972357353) |
+| End-to-end correctness and performance A/B | Pending; 1/2/4-thread matrix added to CI |
 
 ### T1 implementation added on `perf/ort-threaded-build-experiment`
 
@@ -98,6 +98,12 @@ A diagnostic Playwright probe is added in `tests/wasm-threading-capability.cjs`.
 - The script patches only the temporary ONNX Runtime checkout. It removes the documented Emscripten Release `-flto` block because that upstream file explicitly warns that LTO can crash WebAssembly pthread workers. The patch is fail-closed: if the expected marker is missing or duplicated, the build stops.
 - The build emits the archive, matching ONNX Runtime C/C++ headers, and a manifest containing source commit, Emscripten version, profile flags, and archive SHA-256.
 - `.github/workflows/ort-threaded-build.yml` runs independently on the experiment branch and uploads the archive as a short-retention CI artifact. It does not touch `web/wasm/dist`, Pages deployment, or the existing single-threaded build.
-- This stage proves only that a threaded ORT archive can be built. It does not yet prove ABI compatibility with the pinned sherpa-onnx archive or that the application can link/run with pthreads.
+- This stage proves that the threaded ORT static archive can be built. It does not by itself prove ABI compatibility or application runtime correctness.
 
-The build workflow has been added; its first CI build result must be inspected before T1 is marked complete. The current production profile remains single-threaded SIMD128. RTF < 0.1 remains unmet. No upstream `sherpa-embed-asr` files are changed.
+The isolated ORT build completed in GitHub Actions [Run #4](https://github.com/cocomohacomo/standalone_webassembly_asr/actions/runs/49924699875), commit `c454ff1348ef67c5d69a98248faea2a267561f0d`. The uploaded artifact `onnxruntime-wasm-threaded-v1.28.2` contains a 100,750,220-byte static archive with SHA-256 `d2993930a34338921260601484c1405b69cb3ec0f78665adba1443bbdf51a05c`.
+
+The first full-chain attempt (Run `49969271559`) built ORT and fetched the pinned private engine successfully, then stopped before sherpa-onnx configuration because the build scripts lacked executable permission (exit 126). This was a CI invocation error, not an ABI/compiler failure. The workflow now applies executable permissions and packages the complete ONNX Runtime public header set. The current integration run is [`49972357353`](https://github.com/cocomohacomo/standalone_webassembly_asr/actions/runs/49972357353).
+
+The integration pipeline now rebuilds pinned sherpa-onnx against the source-built threaded archive, compiles the application adapter with `-pthread`, emits the Emscripten pthread worker, and tests worker startup in a COOP/COEP-isolated browser. A 1/2/4-thread direct-library benchmark matrix compares RTF, workload counters, and transcript/speaker event signatures. These checks remain pending.
+
+The current production profile remains single-threaded SIMD128. RTF < 0.1 remains unmet. GitHub Pages and main have not been changed, and no upstream `sherpa-embed-asr` files are changed.
