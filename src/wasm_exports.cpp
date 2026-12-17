@@ -3,11 +3,29 @@
 #include <string>
 #include <vector>
 #include <memory>
+#include <mutex>
 #include "sherpa_embed_asr/asr_c_api.h"
 #include "sherpa_embed_asr/diarization.hpp"
 
 #ifndef WASM_ASR_THREADS_ENABLED
 #define WASM_ASR_THREADS_ENABLED 0
+#endif
+
+#if WASM_ASR_THREADS_ENABLED
+// ONNX Runtime's Emscripten pthread session path disables per-session
+// threadpools and requires an Env created with global threadpools. The
+// threaded WASM archive exposes OrtInit for that environment setup.
+extern "C" int OrtInit(int num_threads, int logging_level);
+namespace {
+std::once_flag g_ort_env_once;
+int g_ort_env_status = 0;
+void EnsureOrtGlobalEnvironment(int num_threads) {
+  std::call_once(g_ort_env_once, [num_threads] {
+    // ORT_LOGGING_LEVEL_WARNING == 2.
+    g_ort_env_status = OrtInit(num_threads, 2);
+  });
+}
+}
 #endif
 
 EM_JS(void, wasm_emit_asr_event,
@@ -107,6 +125,13 @@ EMSCRIPTEN_KEEPALIVE int wasm_asr_threading_enabled(void){return WASM_ASR_THREAD
 
 EMSCRIPTEN_KEEPALIVE int wasm_asr_create(const char* model_dir,const char* vad,
  const char* tokens,const char* encoder,const char* decoder,const char* joiner,const char* options,int32_t num_threads) {
+#if WASM_ASR_THREADS_ENABLED
+ EnsureOrtGlobalEnvironment((num_threads >= 1 && num_threads <= 4) ? num_threads : 1);
+ if (g_ort_env_status != 0) {
+   g_last_error = "ONNX Runtime global threadpool environment initialization failed: " + std::to_string(g_ort_env_status);
+   return -1;
+ }
+#endif
  if(g_engine){asr_engine_destroy(g_engine);g_engine=nullptr;}
  AsrConfig c;InitWasmAsrConfig(c,model_dir,vad,tokens,encoder,decoder,joiner,num_threads);
  const std::string o=BuildWasmAsrOptions(options);
