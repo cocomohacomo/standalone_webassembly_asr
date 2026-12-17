@@ -630,6 +630,7 @@ async function ensureAsr(){
    wasmBaseUrl:new URL("./web/wasm/dist/",location.href).toString(),
    modelRoot:"/models",modelSubdir:"ja",modelFiles:MODEL_FILES,
    vadModelPath:"/models/silero_vad.onnx",
+   numThreads:Number(new URLSearchParams(location.search).get("wasmThreads"))||1,
    modelPaths:{tokens:"tokens.txt",encoder:"encoder-epoch-99-avg-1.int8.onnx",decoder:"decoder-epoch-99-avg-1.onnx",joiner:"joiner-epoch-99-avg-1.onnx"},dictionary:settings.dictionary.map(item=>({term:item.word,reading:item.reading||null,aliases:item.variants||[]})),options:"vad_threshold="+settings.vadSensitivity+";vad_min_silence="+settings.minSilence+";max_active_paths="+settings.maxPaths
   });
   settingsDirty=false;
