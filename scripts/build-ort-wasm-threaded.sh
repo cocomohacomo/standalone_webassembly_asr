@@ -76,6 +76,22 @@ cp "${archive}" "${OUT_DIR}/libonnxruntime_webassembly.a"
 cp "${ORT_DIR}/include/onnxruntime/core/session/onnxruntime_c_api.h" "${OUT_DIR}/"
 cp "${ORT_DIR}/include/onnxruntime/core/session/onnxruntime_cxx_api.h" "${OUT_DIR}/"
 
+# Repackage the generated archive in sherpa-onnx's existing FetchContent layout.
+# The downstream CMake checkout verifies this package with its SHA-256 before use.
+python3 - "${OUT_DIR}" <<'PY'
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+import sys
+
+out = Path(sys.argv[1])
+package = out / "onnxruntime-wasm-static_lib-simd-1.28.2.zip"
+with ZipFile(package, "w", compression=ZIP_DEFLATED, compresslevel=6) as archive:
+    archive.write(out / "onnxruntime_c_api.h", "include/onnxruntime_c_api.h")
+    archive.write(out / "onnxruntime_cxx_api.h", "include/onnxruntime_cxx_api.h")
+    archive.write(out / "libonnxruntime_webassembly.a", "lib/libonnxruntime_webassembly.a")
+print(f"onnxruntime_package_sha256={__import__('hashlib').sha256(package.read_bytes()).hexdigest()}")
+PY
+
 {
   echo "ort_ref=${ORT_REF}"
   echo "ort_commit=${actual}"
@@ -86,6 +102,7 @@ cp "${ORT_DIR}/include/onnxruntime/core/session/onnxruntime_cxx_api.h" "${OUT_DI
   echo "wasm_static_lib=ON"
   echo "wasm_lto=OFF (upstream documented pthread incompatibility)"
   echo "archive_sha256=$(sha256sum "${OUT_DIR}/libonnxruntime_webassembly.a" | awk '{print $1}')"
+  echo "package_sha256=$(sha256sum "${OUT_DIR}/onnxruntime-wasm-static_lib-simd-1.28.2.zip" | awk '{print $1}')"
   echo "archive_source=${archive}"
 } > "${OUT_DIR}/BUILD-MANIFEST.txt"
 cat "${OUT_DIR}/BUILD-MANIFEST.txt"
