@@ -115,7 +115,13 @@ jobs:
             ./scripts/build-wasm.sh
           test -s build-wasm-threaded/sherpa_embed_asr_wasm.js
           test -s build-wasm-threaded/sherpa_embed_asr_wasm.wasm
-          test -s build-wasm-threaded/sherpa_embed_asr_wasm.worker.js
+          echo "Generated threaded WASM outputs:"
+          find build-wasm-threaded -maxdepth 2 -type f \\
+            \( -name '*.js' -o -name '*.wasm' -o -name '*.worker.js' \) \\
+            -printf '%p (%s bytes)\\n' | sort
+          # Emscripten's pthread worker asset naming/placement is toolchain-
+          # dependent. Do not require a guessed .worker.js path here; the
+          # COOP/COEP browser smoke test below validates actual worker startup.
 
       - name: Install Chromium for threaded runtime smoke test
         shell: bash
