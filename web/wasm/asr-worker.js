@@ -377,6 +377,11 @@ self.onmessage = async ({ data }) => {
         // The upstream Phase 24 path uses segment-level finalization for diarized ASR.
         // The pinned upstream ONNX Runtime WASM SIMD archive is single-threaded.
         const effectiveOptions = ["asr_unit=segment", "diarization_embed_backend=trunk", "diarization_trunk_model=/models/campplus_split/campplus_trunk.onnx", "diarization_head_model=/models/campplus_split/campplus_head.onnx", "diarization_embed_trunk_share=1", "diarization_asr_parallel=1", "turn_commit_interval_sec=0.5", "parallel_workers=1", data.options || "", dictionaryOptions, "embedding_model=/models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx", "voiceprint_store=" + voiceprintPath].filter(Boolean).join(";");
+        const threadedBuild = !!runtime._wasm_asr_threading_enabled();
+        const requestedThreads = threadedBuild
+          ? Math.max(1, Math.min(4, Number(data.numThreads) || 1))
+          : 1;
+        self.postMessage({ type: "runtime-capabilities", threadedBuild, numThreads: requestedThreads });
         const args = [
           modelDir,
           resolve(data.vadModelPath || "silero_vad.int8.onnx"),
@@ -392,7 +397,7 @@ self.onmessage = async ({ data }) => {
         self.postMessage({ type: "options-effective", options: engineOptionsEffectiveJson });
         runtime._free(optionPtr);
         const ptrs = args.map((value) => runtime.stringToNewUTF8(value));
-        const rc = runtime._wasm_asr_create(...ptrs);
+        const rc = runtime._wasm_asr_create(...ptrs, requestedThreads);
         ptrs.forEach((ptr) => runtime._free(ptr));
         if (rc !== 0) throw new Error(runtime.UTF8ToString(runtime._wasm_asr_last_error()));
         const diarizationAvailable = !!runtime._wasm_asr_diarization_available();
