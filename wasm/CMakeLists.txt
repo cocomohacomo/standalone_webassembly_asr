@@ -1,6 +1,24 @@
 cmake_minimum_required(VERSION 3.22)
 project(standalone_webassembly_asr_wasm LANGUAGES C CXX)
 
+option(WASM_THREADS "Build an isolated pthread-enabled WebAssembly module" OFF)
+set(WASM_ASR_NUM_THREADS "4" CACHE STRING "ONNX Runtime intra-op thread count for threaded builds")
+set(WASM_PTHREAD_POOL_SIZE "4" CACHE STRING "Emscripten pthread worker pool size")
+if(WASM_THREADS)
+  if(NOT EMSCRIPTEN)
+    message(FATAL_ERROR "WASM_THREADS requires Emscripten")
+  endif()
+  if(NOT WASM_ASR_NUM_THREADS MATCHES "^[1-4]$")
+    message(FATAL_ERROR "WASM_ASR_NUM_THREADS must be between 1 and 4")
+  endif()
+  if(NOT WASM_PTHREAD_POOL_SIZE MATCHES "^[1-4]$")
+    message(FATAL_ERROR "WASM_PTHREAD_POOL_SIZE must be between 1 and 4")
+  endif()
+  # Apply consistently to the private engine and all sherpa-onnx dependents.
+  add_compile_options(-pthread)
+  add_link_options(-pthread)
+endif()
+
 if(NOT EMSCRIPTEN)
   message(FATAL_ERROR "Configure with the Emscripten toolchain (emcmake cmake ...)")
 endif()
@@ -76,6 +94,17 @@ target_link_options(sherpa_embed_asr_wasm PRIVATE
   "-sEXPORT_NAME=createSherpaEmbedAsr"
   "-sEXPORTED_FUNCTIONS=['_malloc','_free','_wasm_asr_options_dump','_wasm_asr_create','_wasm_asr_push_pcm','_wasm_asr_flush','_wasm_asr_destroy','_wasm_asr_last_error','_wasm_asr_diarization_available','_wasm_asr_stats_json','_wasm_asr_speaker_batch_create','_wasm_asr_speaker_batch_add','_wasm_asr_speaker_batch_destroy','_wasm_asr_speaker_batch_last_error','_wasm_asr_voiceprint_available','_wasm_asr_speakers_json','_wasm_asr_voiceprint_profiles','_wasm_asr_voiceprint_suggest','_wasm_asr_enroll_speaker','_wasm_asr_rename_speaker','_wasm_asr_delete_voiceprint','_wasm_asr_label_speaker','_wasm_asr_reject_speaker','_wasm_asr_unlabel_speaker','_wasm_asr_merge_speakers','_wasm_asr_relabel','_wasm_asr_voiceprint_save','_wasm_asr_audio_reader_open','_wasm_asr_audio_reader_read','_wasm_asr_audio_reader_status','_wasm_asr_audio_reader_close']"
   "-sEXPORTED_RUNTIME_METHODS=['UTF8ToString','stringToNewUTF8','FS','HEAPF32']")
+if(WASM_THREADS)
+  target_compile_definitions(sherpa_embed_asr_wasm PRIVATE WASM_ASR_THREADS_ENABLED=1)
+  target_link_options(sherpa_embed_asr_wasm PRIVATE
+    "-pthread"
+    "-sPTHREAD_POOL_SIZE=${WASM_PTHREAD_POOL_SIZE}"
+    "-sPTHREAD_POOL_SIZE_STRICT=0"
+    "-sMAXIMUM_MEMORY=1073741824"
+  )
+else()
+  target_compile_definitions(sherpa_embed_asr_wasm PRIVATE WASM_ASR_THREADS_ENABLED=0)
+endif()
 # Validate the prerequisites in the parent scope. The upstream engine's
 # SHERPA_EMBED_ASR_HAS_TRUNK variable is directory-local and cannot be tested
 # from this application directory after add_subdirectory().
