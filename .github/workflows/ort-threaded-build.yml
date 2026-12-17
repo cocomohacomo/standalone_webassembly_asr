@@ -80,6 +80,20 @@ jobs:
           test -s build-wasm-threaded/sherpa_embed_asr_wasm.wasm
           test -s build-wasm-threaded/sherpa_embed_asr_wasm.worker.js
 
+      - name: Install Chromium for threaded runtime smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Verify browser pthread startup under COOP/COEP
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check tests/wasm-threaded-smoke.cjs
+          node tests/wasm-threaded-smoke.cjs
+
       - name: Upload threaded application module
         uses: actions/upload-artifact@v4
         with:
