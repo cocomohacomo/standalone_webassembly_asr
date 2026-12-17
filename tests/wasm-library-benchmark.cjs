@@ -7,9 +7,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { performance } = require("node:perf_hooks");
+const crypto = require("node:crypto");
 
 const root = path.resolve(__dirname, "..");
-const buildDir = path.join(root, "build-wasm");
+const buildDir = path.resolve(root, process.env.ASR_BENCH_BUILD_DIR || "build-wasm");
+const threadCount = Number(process.env.ASR_BENCH_THREADS || 1);
 const modelDir = path.join(root, ".cache", "ja-model", "sherpa-onnx-zipformer-ja-reazonspeech-2024-08-01");
 const fixture = process.argv[2];
 const outputPath = process.argv[3] || null;
@@ -72,6 +74,7 @@ function median(values) {
 async function main() {
   if (!fixture || !fs.existsSync(fixture)) throw new Error("Usage: node tests/wasm-library-benchmark.cjs <16k-mono-pcm16.wav> [output.json]");
   if (!Number.isInteger(iterations) || iterations < 3) throw new Error("ASR_BENCH_ITERATIONS must be >= 3");
+  if (!Number.isInteger(threadCount) || threadCount < 1 || threadCount > 4) throw new Error("ASR_BENCH_THREADS must be between 1 and 4");
   const pcm = loadPcm16Mono16k(fixture);
   const audioSec = pcm.length / 16000;
   const files = [
@@ -87,12 +90,15 @@ async function main() {
   for (const file of files) if (!fs.existsSync(file)) throw new Error("Missing benchmark model: " + file);
 
   const factory = require(path.join(buildDir, "sherpa_embed_asr_wasm.js"));
+  let currentEvents = [];
   const Module = await factory({
     locateFile: name => path.join(buildDir, name),
-    onAsrEvent: () => {},
+    onAsrEvent: event => currentEvents.push(event),
     print: () => {},
     printErr: message => process.stderr.write(String(message) + "\n")
   });
+  const threadedBuild = Module._wasm_asr_threading_enabled() === 1;
+  if (threadCount > 1 && !threadedBuild) throw new Error("Requested multiple ASR threads from a single-threaded WASM build");
   Module.FS.mkdirTree("/models/ja");
   Module.FS.mkdirTree("/models/campplus_split");
   Module.FS.mkdirTree("/data");
@@ -122,20 +128,21 @@ async function main() {
   let effectiveOptionsSignature = null;
   try {
     for (let run = 1; run <= iterations; run++) {
+      currentEvents = [];
       const initStarted = performance.now();
       const optionPtr = Module.stringToNewUTF8(engineOptions);
-      const dumpPtr = Module._wasm_asr_options_dump(optionPtr);
+      const dumpPtr = Module._wasm_asr_options_dump(optionPtr, threadCount);
       const optionsJson = Module.UTF8ToString(dumpPtr);
       const effectiveOptions = JSON.parse(optionsJson);
       Module._free(optionPtr);
       if (effectiveOptions.error) throw new Error("WASM option dump failed: " + optionsJson);
-      if (String(effectiveOptions["struct:num_threads_asr"]) !== "1") {
-        throw new Error("Expected single-thread WASM baseline, got struct:num_threads_asr=" + effectiveOptions["struct:num_threads_asr"]);
+      if (String(effectiveOptions["struct:num_threads_asr"]) !== String(threadCount)) {
+        throw new Error("Expected " + threadCount + " ASR threads, got struct:num_threads_asr=" + effectiveOptions["struct:num_threads_asr"]);
       }
       if (String(effectiveOptions._unknown || "").includes("num_threads_asr")) {
         throw new Error("num_threads_asr must not be passed as a native option; it belongs to AsrConfig");
       }
-      const rc = Module._wasm_asr_create(...ptrs);
+      const rc = Module._wasm_asr_create(...ptrs, threadCount);
       const initMs = performance.now() - initStarted;
       if (rc !== 0) throw new Error("ASR create failed: " + Module.UTF8ToString(Module._wasm_asr_last_error()));
 
@@ -179,8 +186,12 @@ async function main() {
           throw new Error("Effective engine options changed between benchmark runs");
         }
       }
+      const eventSignature = currentEvents.map(event => [event.type ?? null, event.text ?? "", event.speaker ?? ""]);
+      if (!eventSignature.length) throw new Error("No ASR events were emitted during the benchmark");
+      const eventSignatureSha256 = crypto.createHash("sha256").update(JSON.stringify(eventSignature)).digest("hex");
       const result = {
-        profile: "phase24-official-wasm-adapted",
+        profile: "phase24-official-wasm-adapted", threadCount, threadedBuild,
+        eventCount: eventSignature.length, eventSignatureSha256,
         effectiveOptions,
         run, audioSec, initMs, engineWallMs, pushMs, flushMs,
         pushCalls, chunkSamples, submittedPcmSamples: pcm.length, finalPushSamples: pcm.length % chunkSamples || chunkSamples, engineRtf: engineWallMs / (audioSec * 1000),
@@ -196,7 +207,8 @@ async function main() {
     try { Module._wasm_asr_destroy(); } catch {}
   }
   const summary = {
-    fixture: path.basename(fixture), audioSec, iterations,
+    fixture: path.basename(fixture), audioSec, iterations, threadCount, threadedBuild,
+    workloadSignature, eventSignatureSha256: results[0].eventSignatureSha256,
     engineRtfMedian: median(results.map(x => x.engineRtf)),
     engineRtfMin: Math.min(...results.map(x => x.engineRtf)),
     engineRtfMax: Math.max(...results.map(x => x.engineRtf)),
