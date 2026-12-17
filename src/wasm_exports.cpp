@@ -6,6 +6,10 @@
 #include "sherpa_embed_asr/asr_c_api.h"
 #include "sherpa_embed_asr/diarization.hpp"
 
+#ifndef WASM_ASR_THREADS_ENABLED
+#define WASM_ASR_THREADS_ENABLED 0
+#endif
+
 EM_JS(void, wasm_emit_asr_event,
       (int type, const char* text, const char* speaker, double t0, double t1,
        const char* other, const char* status, const char* assignment,
@@ -73,8 +77,9 @@ const char* ReadJson(int (*fn)(const AsrEngine*, char*, int32_t)) {
 }
 namespace {
 void InitWasmAsrConfig(AsrConfig& c,const char* model_dir=nullptr,const char* vad=nullptr,
- const char* tokens=nullptr,const char* encoder=nullptr,const char* decoder=nullptr,const char* joiner=nullptr) {
+ const char* tokens=nullptr,const char* encoder=nullptr,const char* decoder=nullptr,const char* joiner=nullptr,int32_t num_threads=1) {
  asr_config_init_defaults(&c);
+ c.num_threads_asr = (num_threads >= 1 && num_threads <= 4) ? num_threads : 1;
  if(model_dir)c.model_dir=model_dir;
  if(vad)c.vad_model_path=vad;
  if(tokens)c.tokens_path=tokens;
@@ -98,10 +103,12 @@ EMSCRIPTEN_KEEPALIVE const char* wasm_asr_options_dump(const char* options) {
  g_options_dump=rc<0?std::string("{\"error\":\"")+b.data()+"\"}":b.data();
  return g_options_dump.c_str();
 }
+EMSCRIPTEN_KEEPALIVE int wasm_asr_threading_enabled(void){return WASM_ASR_THREADS_ENABLED;}
+
 EMSCRIPTEN_KEEPALIVE int wasm_asr_create(const char* model_dir,const char* vad,
- const char* tokens,const char* encoder,const char* decoder,const char* joiner,const char* options) {
+ const char* tokens,const char* encoder,const char* decoder,const char* joiner,const char* options,int32_t num_threads) {
  if(g_engine){asr_engine_destroy(g_engine);g_engine=nullptr;}
- AsrConfig c;InitWasmAsrConfig(c,model_dir,vad,tokens,encoder,decoder,joiner);
+ AsrConfig c;InitWasmAsrConfig(c,model_dir,vad,tokens,encoder,decoder,joiner,num_threads);
  const std::string o=BuildWasmAsrOptions(options);
  g_engine=asr_engine_create_ex(&c,o.c_str()); if(!g_engine||!asr_engine_is_ready(g_engine)){const char*e=EngineError();g_last_error=e?e:"ASR engine initialization failed";if(g_engine){asr_engine_destroy(g_engine);g_engine=nullptr;}return -1;}
  asr_engine_set_callback(g_engine,OnAsrEvent,nullptr);g_last_error.clear();return 0;
