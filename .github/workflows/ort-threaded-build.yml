@@ -52,6 +52,45 @@ jobs:
           chmod +x scripts/build-ort-wasm-threaded.sh
           BUILD_JOBS=2 ./scripts/build-ort-wasm-threaded.sh
 
+      - name: Fetch pinned private C++ engine
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x scripts/clone-engine.sh
+          ./scripts/clone-engine.sh
+
+      - name: Build threaded sherpa-onnx and final application module
+        shell: bash
+        run: |
+          set -euo pipefail
+          source "$EMSDK/emsdk_env.sh"
+          ort_package="$PWD/.cache/onnxruntime-threaded-artifact/onnxruntime-wasm-static_lib-simd-1.28.2.zip"
+          sherpa_prefix="$PWD/.cache/sherpa-onnx-wasm-threaded"
+          ONNXRUNTIME_WASM_PACKAGE="$ort_package" \
+            WASM_THREADS=1 SHERPA_ONNX_ROOT="$sherpa_prefix" \
+            ./scripts/build-sherpa-onnx-wasm.sh
+          ENGINE_SOURCE_DIR="$PWD/vendor/sherpa-embed-asr" \
+            SHERPA_ONNX_ROOT="$sherpa_prefix" \
+            BUILD_DIR="$PWD/build-wasm-threaded" \
+            WASM_THREADS=1 WASM_ASR_NUM_THREADS=4 WASM_PTHREAD_POOL_SIZE=4 \
+            ./scripts/build-wasm.sh
+          test -s build-wasm-threaded/sherpa_embed_asr_wasm.js
+          test -s build-wasm-threaded/sherpa_embed_asr_wasm.wasm
+          test -s build-wasm-threaded/sherpa_embed_asr_wasm.worker.js
+
+      - name: Upload threaded application module
+        uses: actions/upload-artifact@v4
+        with:
+          name: sherpa-embed-asr-wasm-threaded
+          path: |
+            build-wasm-threaded/sherpa_embed_asr_wasm.js
+            build-wasm-threaded/sherpa_embed_asr_wasm.wasm
+            build-wasm-threaded/sherpa_embed_asr_wasm.worker.js
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload experimental archive and manifest
         uses: actions/upload-artifact@v4
         with:
