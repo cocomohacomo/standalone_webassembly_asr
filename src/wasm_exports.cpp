@@ -86,7 +86,7 @@ void InitWasmAsrConfig(AsrConfig& c,const char* model_dir=nullptr,const char* va
  if(encoder)c.encoder_path=encoder;
  if(decoder)c.decoder_path=decoder;
  if(joiner)c.joiner_path=joiner;
- c.sample_rate=16000;c.num_threads_asr=1;c.enable_diarization=1;c.polish_level=ASR_POLISH_OFF;
+ c.sample_rate=16000;c.enable_diarization=1;c.polish_level=ASR_POLISH_OFF;
 }
 std::string BuildWasmAsrOptions(const char* options) {
  std::string value="parallel_workers=1;correction_suggest=0;seibunka=0;continuous_time=0;diarization_backend=native;diarization_asr_parallel=1;turn_commit_interval_sec=0.5;voiceprint_policy=strict;voiceprint_pin_identified=1;voiceprint_link_unverified=1;voiceprint_create_store=1";
