@@ -66,7 +66,7 @@ A diagnostic Playwright probe is added in `tests/wasm-threading-capability.cjs`.
 ### T2: Link an isolated experimental WASM module
 - Apply `-pthread` consistently to ORT, sherpa-onnx, the private engine adapter, and the final link.
 - Configure shared memory, maximum memory, and a bounded pthread pool.
-- Ensure the Emscripten module's pthread worker script is emitted and served/cached by the PWA.
+- Validate the Emscripten pthread worker through actual browser startup; do not assume a toolchain-specific worker filename or output path.
 - Keep this as a separate experimental artifact; do not overwrite the production runtime.
 
 ### T3: Runtime configuration and correctness
@@ -89,7 +89,7 @@ A diagnostic Playwright probe is added in `tests/wasm-threading-capability.cjs`.
 | Confirm a supported ORT source-build path exists | Complete |
 | Probe production Pages isolation/shared memory | Added; CI result pending |
 | Build threaded ORT static archive | Complete: Run #4 succeeded; archive artifact verified |
-| Link pthread-enabled app module | Integration CI in progress (Run 49972357353) |
+| Link pthread-enabled app module | Compile/link succeeded; post-build asset assertion fixed; rerun #50007126217 in progress |
 | End-to-end correctness and performance A/B | Pending; 1/2/4-thread matrix added to CI |
 
 ### T1 implementation added on `perf/ort-threaded-build-experiment`
@@ -102,8 +102,12 @@ A diagnostic Playwright probe is added in `tests/wasm-threading-capability.cjs`.
 
 The isolated ORT build completed in GitHub Actions [Run #4](https://github.com/cocomohacomo/standalone_webassembly_asr/actions/runs/49924699875), commit `c454ff1348ef67c5d69a98248faea2a267561f0d`. The uploaded artifact `onnxruntime-wasm-threaded-v1.28.2` contains a 100,750,220-byte static archive with SHA-256 `d2993930a34338921260601484c1405b69cb3ec0f78665adba1443bbdf51a05c`.
 
-The first full-chain attempt (Run `49969271559`) built ORT and fetched the pinned private engine successfully, then stopped before sherpa-onnx configuration because the build scripts lacked executable permission (exit 126). This was a CI invocation error, not an ABI/compiler failure. The workflow now applies executable permissions and packages the complete ONNX Runtime public header set. The current integration run is [`49972357353`](https://github.com/cocomohacomo/standalone_webassembly_asr/actions/runs/49972357353).
+The first full-chain attempt (Run `49969271559`) built ORT and fetched the pinned private engine successfully, then stopped before sherpa-onnx configuration because the build scripts lacked executable permission (exit 126). This was a CI invocation error, not an ABI/compiler failure.
 
-The integration pipeline now rebuilds pinned sherpa-onnx against the source-built threaded archive, compiles the application adapter with `-pthread`, emits the Emscripten pthread worker, and tests worker startup in a COOP/COEP-isolated browser. A 1/2/4-thread direct-library benchmark matrix compares RTF, workload counters, and transcript/speaker event signatures. These checks remain pending.
+The next attempt (Run `49972357353`) built ORT, sherpa-onnx, the private engine, and the final application JS/WASM successfully. It then exited 1 at the workflow's final file assertion: the workflow assumed Emscripten must emit a file named `sherpa_embed_asr_wasm.worker.js`. The browser startup test had not yet run. This was an incorrect generated-file assumption, not a compiler or linker failure.
+
+Commit `dcdb861610a5f7c4c5abb3b324c963f6f4e3b644` removes that guessed filename assertion, prints the actual JS/WASM/worker outputs for diagnosis, and delegates pthread-worker validation to the COOP/COEP browser smoke test. The corrected workflow is [Run `50007126217`](https://github.com/cocomohacomo/standalone_webassembly_asr/actions/runs/50007126217), currently in progress.
+
+The integration pipeline rebuilds pinned sherpa-onnx against the source-built threaded archive, compiles the application adapter with `-pthread`, and then tests actual worker startup in a COOP/COEP-isolated browser. A 1/2/4-thread direct-library benchmark matrix compares RTF, workload counters, and transcript/speaker event signatures. Runtime and benchmark checks remain pending.
 
 The current production profile remains single-threaded SIMD128. RTF < 0.1 remains unmet. GitHub Pages and main have not been changed, and no upstream `sherpa-embed-asr` files are changed.
