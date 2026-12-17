@@ -106,7 +106,7 @@ The first full-chain attempt (Run `49969271559`) built ORT and fetched the pinne
 
 The next attempt (Run `49972357353`) built ORT, sherpa-onnx, the private engine, and the final application JS/WASM successfully. It then exited 1 at the workflow's final file assertion: the workflow assumed Emscripten must emit a file named `sherpa_embed_asr_wasm.worker.js`. The browser startup test had not yet run. This was an incorrect generated-file assumption, not a compiler or linker failure.
 
-Commit `dcdb861610a5f7c4c5abb3b324c963f6f4e3b644` removes that guessed filename assertion, prints the actual JS/WASM/worker outputs for diagnosis, and delegates pthread-worker validation to the COOP/COEP browser smoke test. The corrected workflow is [Run `50007126217`](https://github.com/cocomohacomo/standalone_webassembly_asr/actions/runs/50007126217), currently in progress.
+Commit `dcdb861610a5f7c4c5abb3b324c963f6f4e3b644` removes that guessed filename assertion and delegates pthread-worker validation to the COOP/COEP browser smoke test. A follow-up review caught and corrected a shell line-continuation escaping error in the diagnostic `find` command in commit `96699ef56bbadab9b13d6e46a05983b69d4c7a6e`. The corrected workflow is [Run `50007257681`](https://github.com/cocomohacomo/standalone_webassembly_asr/actions/runs/50007257681), now queued/running.
 
 The integration pipeline rebuilds pinned sherpa-onnx against the source-built threaded archive, compiles the application adapter with `-pthread`, and then tests actual worker startup in a COOP/COEP-isolated browser. A 1/2/4-thread direct-library benchmark matrix compares RTF, workload counters, and transcript/speaker event signatures. Runtime and benchmark checks remain pending.
 
