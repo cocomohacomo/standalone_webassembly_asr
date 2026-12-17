@@ -208,7 +208,6 @@ jobs:
           path: |
             build-wasm-threaded/sherpa_embed_asr_wasm.js
             build-wasm-threaded/sherpa_embed_asr_wasm.wasm
-            build-wasm-threaded/sherpa_embed_asr_wasm.worker.js
           if-no-files-found: error
           retention-days: 14
 
