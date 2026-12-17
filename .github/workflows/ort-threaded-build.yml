@@ -100,6 +100,7 @@ jobs:
         run: |
           set -euo pipefail
           source "$EMSDK/emsdk_env.sh"
+          chmod +x scripts/build-sherpa-onnx-wasm.sh scripts/build-wasm.sh
           ort_package="$PWD/.cache/onnxruntime-threaded-artifact/onnxruntime-wasm-static_lib-simd-1.28.2.zip"
           sherpa_prefix="$PWD/.cache/sherpa-onnx-wasm-threaded"
           ONNXRUNTIME_WASM_PACKAGE="$ort_package" \
