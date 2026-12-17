@@ -15,9 +15,9 @@ importScripts("/build-wasm-threaded/sherpa_embed_asr_wasm.js");
   const report = {
     crossOriginIsolated: self.crossOriginIsolated === true,
     sharedArrayBuffer: typeof SharedArrayBuffer === "function",
-    sharedMemory: runtime.HEAPU8.buffer instanceof SharedArrayBuffer,
+    sharedMemory: runtime.HEAPF32.buffer instanceof SharedArrayBuffer,
     threadedBuild: runtime._wasm_asr_threading_enabled() === 1,
-    workerScriptExpected: "sherpa_embed_asr_wasm.worker.js"
+    heapView: "HEAPF32"
   };
   runtime._wasm_asr_destroy();
   self.postMessage({ type: "ready", report });
