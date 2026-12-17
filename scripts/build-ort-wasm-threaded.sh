@@ -75,8 +75,11 @@ archive="${archives[0]}"
 cp "${archive}" "${OUT_DIR}/libonnxruntime_webassembly.a"
 cp "${ORT_DIR}/include/onnxruntime/core/session/onnxruntime_c_api.h" "${OUT_DIR}/"
 cp "${ORT_DIR}/include/onnxruntime/core/session/onnxruntime_cxx_api.h" "${OUT_DIR}/"
+mkdir -p "${OUT_DIR}/include"
+cp "${ORT_DIR}/include/onnxruntime/core/session/"*.h "${OUT_DIR}/include/"
 
-# Repackage the generated archive in sherpa-onnx's existing FetchContent layout.
+# Repackage the generated archive and its complete public header set in
+# sherpa-onnx's existing FetchContent layout.
 # The downstream CMake checkout verifies this package with its SHA-256 before use.
 python3 - "${OUT_DIR}" <<'PY'
 from pathlib import Path
@@ -86,9 +89,20 @@ import sys
 out = Path(sys.argv[1])
 package = out / "onnxruntime-wasm-static_lib-simd-1.28.2.zip"
 with ZipFile(package, "w", compression=ZIP_DEFLATED, compresslevel=6) as archive:
-    archive.write(out / "onnxruntime_c_api.h", "include/onnxruntime_c_api.h")
-    archive.write(out / "onnxruntime_cxx_api.h", "include/onnxruntime_cxx_api.h")
+    headers = sorted((out / "include").glob("*.h"))
+    required = {
+        "onnxruntime_c_api.h", "onnxruntime_cxx_api.h",
+        "onnxruntime_ep_c_api.h", "onnxruntime_error_code.h",
+        "onnxruntime_float16.h", "onnxruntime_cxx_inline.h",
+    }
+    names = {header.name for header in headers}
+    missing = sorted(required - names)
+    if missing:
+        raise SystemExit("Missing required ONNX Runtime headers: " + ", ".join(missing))
+    for header in headers:
+        archive.write(header, "include/" + header.name)
     archive.write(out / "libonnxruntime_webassembly.a", "lib/libonnxruntime.a")
+print(f"onnxruntime_header_count={len(headers)}")
 print(f"onnxruntime_package_sha256={__import__('hashlib').sha256(package.read_bytes()).hexdigest()}")
 PY
 
