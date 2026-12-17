@@ -1,11 +1,6 @@
 name: Build experimental threaded ONNX Runtime WASM archive
 
 on:
-  push:
-    branches: [perf/ort-threaded-build-experiment]
-    paths:
-      - "scripts/build-ort-wasm-threaded.sh"
-      - ".github/workflows/ort-threaded-build.yml"
   pull_request:
     branches: [main]
     paths:
