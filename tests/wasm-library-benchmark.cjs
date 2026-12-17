@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 "use strict";
 
-// Direct C-API benchmark: Phase 24 official diarization profile, adapted only
-// where the WASM adapter requires single-thread execution. Bypasses the PWA
-// Worker, AudioReader, JS resampler, MEMFS input-file path, and UI/event bridge.
+// Direct C-API benchmark: Phase 24 diarization profile with an explicit
+// ONNX Runtime intra-op thread count. Bypasses the PWA Worker, AudioReader,
+// JS resampler, MEMFS input-file path, and UI/event bridge.
 const fs = require("node:fs");
 const path = require("node:path");
 const { performance } = require("node:perf_hooks");
@@ -126,6 +126,7 @@ async function main() {
   const results = [];
   let workloadSignature = null;
   let effectiveOptionsSignature = null;
+  let eventSignatureReference = null;
   try {
     for (let run = 1; run <= iterations; run++) {
       currentEvents = [];
@@ -189,6 +190,10 @@ async function main() {
       const eventSignature = currentEvents.map(event => [event.type ?? null, event.text ?? "", event.speaker ?? ""]);
       if (!eventSignature.length) throw new Error("No ASR events were emitted during the benchmark");
       const eventSignatureSha256 = crypto.createHash("sha256").update(JSON.stringify(eventSignature)).digest("hex");
+      if (eventSignatureReference === null) eventSignatureReference = eventSignatureSha256;
+      else if (eventSignatureSha256 !== eventSignatureReference) {
+        throw new Error("Transcript/speaker events changed between repeated runs at " + threadCount + " threads");
+      }
       const result = {
         profile: "phase24-official-wasm-adapted", threadCount, threadedBuild,
         eventCount: eventSignature.length, eventSignatureSha256,
