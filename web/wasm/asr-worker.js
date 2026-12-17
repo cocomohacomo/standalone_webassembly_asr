@@ -392,7 +392,7 @@ self.onmessage = async ({ data }) => {
           effectiveOptions
         ];
         const optionPtr = runtime.stringToNewUTF8(effectiveOptions);
-        const optionDump = runtime._wasm_asr_options_dump(optionPtr);
+        const optionDump = runtime._wasm_asr_options_dump(optionPtr, requestedThreads);
         engineOptionsEffectiveJson = runtime.UTF8ToString(optionDump) || "{}";
         self.postMessage({ type: "options-effective", options: engineOptionsEffectiveJson });
         runtime._free(optionPtr);
